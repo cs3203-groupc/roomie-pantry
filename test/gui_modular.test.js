@@ -184,3 +184,256 @@ test('GUI: AI Recipe Generation incorporates allergy exclusions', async () => {
   assert.equal(ingredientsStr.includes('cheese'), false, 'Recipe must not contain cheese');
   assert.equal(ingredientsStr.includes('butter'), false, 'Recipe must not contain butter');
 });
+
+test('GUI: Header decluttered, Info Modal served, Floating Sync, and AI Recipe Gen at top', async () => {
+  const res = await request(app).get('/').expect(200);
+  const html = res.text;
+
+  // Header should have Info modal trigger and should not contain status-bar or btnRefresh
+  const headerMatch = html.match(/<header>[\s\S]*?<\/header>/);
+  assert.ok(headerMatch, 'Must contain <header> block');
+  const headerHtml = headerMatch[0];
+  assert.equal(headerHtml.includes('id="btnOpenInfoModal"'), true, 'Header must include Info modal trigger');
+  assert.equal(headerHtml.includes('status-bar'), false, 'Header must not include crowded status-bar');
+  assert.equal(headerHtml.includes('id="btnRefresh"'), false, 'Sync button must be moved out of header');
+
+  // Floating sync button after </header>
+  assert.equal(html.includes('id="btnRefresh"'), true, 'Floating sync button must exist');
+  assert.equal(html.includes('btn-floating-sync'), true, 'Sync button must have floating class');
+
+  // Info modal dialog present
+  assert.equal(html.includes('id="infoModal"'), true, 'Must include infoModal dialog');
+
+  // AI Recipe Gen card appears before Pantry card
+  const aiIdx = html.indexOf('id="aiRecipeCard"');
+  const pantryIdx = html.indexOf('id="pantryCard"');
+  assert.ok(aiIdx !== -1 && pantryIdx !== -1, 'Both aiRecipeCard and pantryCard must exist');
+  assert.ok(aiIdx < pantryIdx, 'aiRecipeCard must appear before pantryCard at the top of the grid');
+
+  // info.js ES module is served
+  const infoRes = await request(app)
+    .get('/js/info.js')
+    .expect('Content-Type', /javascript/)
+    .expect(200);
+  assert.ok(infoRes.text.includes('initInfo'), 'info.js must export initInfo');
+});
+
+test('GUI: info.js module updates storage, sync state, and modal open/close', async () => {
+  const elements = new Map();
+  const makeEl = (id, tag = 'div') => {
+    const el = {
+      id,
+      tagName: tag.toUpperCase(),
+      textContent: '',
+      className: '',
+      dataset: {},
+      open: false,
+      parentElement: { className: '' },
+      classList: {
+        set: new Set(),
+        add(c) { this.set.add(c); },
+        remove(c) { this.set.delete(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (this.set.has(c)) { this.set.delete(c); return false; }
+            this.set.add(c); return true;
+          }
+          if (force) this.set.add(c); else this.set.delete(c);
+          return Boolean(force);
+        },
+        contains(c) { return this.set.has(c); }
+      },
+      listeners: {},
+      addEventListener(ev, fn) { this.listeners[ev] = fn; },
+      showModal() { this.open = true; },
+      close() { this.open = false; }
+    };
+    elements.set(id, el);
+    return el;
+  };
+
+  const infoModal = makeEl('infoModal', 'dialog');
+  Object.defineProperty(infoModal, 'innerHTML', {
+    set() {
+      makeEl('btnCloseInfoModal', 'button');
+      makeEl('btnInfoDone', 'button');
+      makeEl('btnInfoSyncNow', 'button');
+      makeEl('infoStatusDot', 'div');
+      makeEl('syncStatus', 'span');
+      makeEl('storageBadge', 'span');
+      makeEl('infoPersistence', 'span');
+      makeEl('infoLastSync', 'span');
+      makeEl('infoSessionUser', 'span');
+      makeEl('infoApiOrigin', 'span');
+    }
+  });
+  makeEl('btnOpenInfoModal', 'button');
+  makeEl('headerStatusDot', 'span');
+  makeEl('btnRefresh', 'button');
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevStorage = global.localStorage;
+  global.document = { getElementById: (id) => elements.get(id) || null };
+  global.window = { location: { origin: 'http://localhost:3000' } };
+  global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+  const { registerHooks } = require('node:module');
+  const { pathToFileURL } = require('node:url');
+  const pubJs = path.join(__dirname, '../public/js');
+  const pubJsUrlPrefix = pathToFileURL(pubJs).href;
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      if (url.startsWith(pubJsUrlPrefix) && url.endsWith('.js')) {
+        const filePath = new URL(url);
+        return {
+          format: 'module',
+          shortCircuit: true,
+          source: fs.readFileSync(filePath, 'utf8')
+        };
+      }
+      return nextLoad(url, context);
+    }
+  });
+
+  try {
+    const infoMod = await import(pathToFileURL(path.join(pubJs, 'info.js')).href);
+    hook.deregister();
+    let syncCalls = 0;
+    infoMod.initInfo({ onSyncRequested: () => { syncCalls += 1; } });
+
+    assert.equal(elements.get('infoApiOrigin').textContent, 'http://localhost:3000');
+
+    infoMod.openInfoModal();
+    assert.equal(infoModal.open, true);
+    infoMod.closeInfoModal();
+    assert.equal(infoModal.open, false);
+
+    infoMod.updateInfoStorage({ type: 'firebase', isPersistent: true });
+    assert.equal(elements.get('storageBadge').textContent, '🔥 Firebase Firestore');
+    assert.equal(elements.get('infoPersistence').textContent, 'Persistent (disk/cloud)');
+
+    infoMod.updateInfoStorage({ type: 'memory', isPersistent: false });
+    assert.equal(elements.get('storageBadge').textContent, '⚡ Memory');
+    assert.equal(elements.get('infoPersistence').textContent, 'Ephemeral (in-memory)');
+
+    infoMod.updateInfoStorage(null);
+    assert.equal(elements.get('storageBadge').textContent, '⚠️ Unavailable');
+    assert.equal(elements.get('infoPersistence').textContent, 'Unavailable');
+
+    infoMod.updateInfoSyncState('syncing');
+    assert.equal(elements.get('syncStatus').textContent, 'Syncing...');
+    assert.equal(elements.get('headerStatusDot').classList.contains('dot-syncing'), true);
+    assert.equal(elements.get('btnRefresh').disabled, true);
+    assert.equal(elements.get('btnInfoSyncNow').disabled, true);
+
+    infoMod.updateInfoSyncState('live', new Date('2026-11-30T12:00:00Z'));
+    assert.equal(elements.get('syncStatus').textContent, 'Kitchen Live');
+    assert.equal(elements.get('headerStatusDot').classList.contains('dot-syncing'), false);
+    assert.equal(elements.get('btnRefresh').disabled, false);
+    assert.equal(elements.get('btnInfoSyncNow').disabled, false);
+
+    infoMod.updateInfoSyncState('error');
+    assert.equal(elements.get('syncStatus').textContent, 'Sync Error');
+    assert.equal(elements.get('headerStatusDot').classList.contains('dot-error'), true);
+    assert.equal(elements.get('btnRefresh').disabled, false);
+    assert.equal(elements.get('btnInfoSyncNow').disabled, false);
+
+    elements.get('btnInfoSyncNow').listeners.click();
+    assert.equal(syncCalls, 1);
+  } finally {
+    hook.deregister();
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.localStorage = prevStorage;
+  }
+});
+
+test('GUI: refreshAll reports Sync Error when backend fetches fail', async () => {
+  const elements = new Map();
+  const makeEl = (id) => {
+    const el = {
+      id,
+      textContent: '',
+      innerHTML: '',
+      disabled: false,
+      parentElement: { className: '' },
+      classList: {
+        set: new Set(),
+        add(c) { this.set.add(c); },
+        remove(c) { this.set.delete(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (this.set.has(c)) { this.set.delete(c); return false; }
+            this.set.add(c); return true;
+          }
+          if (force) this.set.add(c); else this.set.delete(c);
+          return Boolean(force);
+        },
+        contains(c) { return this.set.has(c); }
+      },
+      setAttribute() {},
+      addEventListener() {}
+    };
+    elements.set(id, el);
+    return el;
+  };
+
+  [
+    'syncStatus', 'headerStatusDot', 'infoStatusDot', 'infoLastSync',
+    'btnRefresh', 'btnInfoSyncNow', 'storageBadge', 'infoPersistence',
+    'pantryList', 'pantryCount', 'countRed', 'countYellow', 'countGreen',
+    'cookNowList', 'groceryList', 'groceryCount', 'groceryProgressText',
+    'groceryProgressFill'
+  ].forEach(makeEl);
+
+  const prevDoc = global.document;
+  const prevWin = global.window;
+  const prevStorage = global.localStorage;
+  const prevFetch = global.fetch;
+
+  global.document = {
+    readyState: 'complete',
+    getElementById: (id) => elements.get(id) || null,
+    querySelectorAll: () => [],
+    querySelector: () => null,
+    addEventListener: () => {}
+  };
+  global.window = { location: { origin: 'http://localhost:3000' } };
+  global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+  global.fetch = async () => { throw new Error('Network down'); };
+
+  const { registerHooks } = require('node:module');
+  const { pathToFileURL } = require('node:url');
+  const pubJs = path.join(__dirname, '../public/js');
+  const pubJsUrlPrefix = pathToFileURL(pubJs).href;
+  const hook = registerHooks({
+    load(url, context, nextLoad) {
+      if (url.startsWith(pubJsUrlPrefix) && url.endsWith('.js')) {
+        const filePath = new URL(url);
+        return {
+          format: 'module',
+          shortCircuit: true,
+          source: fs.readFileSync(filePath, 'utf8')
+        };
+      }
+      return nextLoad(url, context);
+    }
+  });
+
+  try {
+    const appMod = await import(pathToFileURL(path.join(pubJs, 'app.js')).href);
+    hook.deregister();
+    await appMod.refreshAll();
+
+    assert.equal(elements.get('syncStatus').textContent, 'Sync Error');
+    assert.equal(elements.get('headerStatusDot').classList.contains('dot-error'), true);
+    assert.equal(elements.get('infoPersistence').textContent, 'Unavailable');
+  } finally {
+    hook.deregister();
+    global.document = prevDoc;
+    global.window = prevWin;
+    global.localStorage = prevStorage;
+    global.fetch = prevFetch;
+  }
+});

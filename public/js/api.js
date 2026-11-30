@@ -2,11 +2,24 @@
  * RoomiePantry Centralized API Client
  */
 
+function getAuthToken() {
+  try {
+    return localStorage.getItem('rp_token');
+  } catch (_e) {
+    return null;
+  }
+}
+
 async function request(url, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {})
   };
+
+  const token = getAuthToken();
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
   const response = await fetch(url, {
     ...options,
@@ -21,6 +34,11 @@ async function request(url, options = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token && data.error && data.error.includes('authentication session')) {
+      try {
+        localStorage.removeItem('rp_token');
+      } catch (_e) {}
+    }
     const error = new Error(data.error || `HTTP ${response.status}`);
     error.status = response.status;
     error.data = data;
@@ -35,6 +53,18 @@ export const authApi = {
     return request('/login', {
       method: 'POST',
       body: JSON.stringify({ username, password })
+    });
+  }
+};
+
+export const userApi = {
+  getSettings() {
+    return request('/user/settings');
+  },
+  updateSettings(payload) {
+    return request('/user/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload)
     });
   }
 };

@@ -14,21 +14,39 @@ export function initGrocery() {
 export async function fetchGrocery() {
   const list = document.getElementById('groceryList');
   const countSpan = document.getElementById('groceryCount');
+  const progressText = document.getElementById('groceryProgressText');
+  const progressFill = document.getElementById('groceryProgressFill');
 
   try {
     const data = await groceryApi.getItems();
     const items = data.items || [];
+    const checkedCount = items.filter(i => i.checked).length;
 
     if (countSpan) {
       countSpan.textContent = `${items.length} item${items.length === 1 ? '' : 's'}`;
     }
 
-    if (!list) return;
+    if (progressText) {
+      if (items.length === 0) {
+        progressText.textContent = '';
+      } else if (checkedCount === items.length) {
+        progressText.textContent = 'All picked up! 🎉';
+      } else {
+        progressText.textContent = `${checkedCount}/${items.length} picked up`;
+      }
+    }
+
+    if (progressFill) {
+      const pct = items.length > 0 ? Math.round((checkedCount / items.length) * 100) : 0;
+      progressFill.style.width = `${pct}%`;
+    }
+
+    if (!list) return true;
     list.innerHTML = '';
 
     if (items.length === 0) {
-      list.innerHTML = '<div class="empty-state">Grocery list is clear.</div>';
-      return;
+      list.innerHTML = '<div class="empty-state">Grocery list is clear — nothing needed right now!</div>';
+      return true;
     }
 
     items.forEach(item => {
@@ -60,11 +78,13 @@ export async function fetchGrocery() {
       div.appendChild(content);
       list.appendChild(div);
     });
+    return true;
   } catch (err) {
     console.error('Error fetching grocery list:', err);
     if (list) {
       list.innerHTML = '<div class="empty-state text-danger">Failed to load grocery items.</div>';
     }
+    return false;
   }
 }
 

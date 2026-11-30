@@ -162,7 +162,7 @@ class AIRecipeGen {
   /**
    * @param {Object} [options]
    * @param {string} [options.apiKey] - Gemini or OpenAI API Key
-   * @param {string} [options.model] - Model name (defaults to 'gemini-3.8-flash')
+   * @param {string} [options.model] - Model name (defaults to 'gemini-4-hydrogen')
    * @param {string} [options.provider] - 'gemini' (default) or 'openai'
    * @param {boolean} [options.stub] - Force stub response if true
    * @param {Object} [options.client] - Injected client for testing / custom AI handling
@@ -170,7 +170,7 @@ class AIRecipeGen {
   constructor({ apiKey, model, provider = 'gemini', stub, client } = {}) {
     this.provider = provider;
     this.apiKey = apiKey || (provider === 'gemini' ? (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY) : process.env.OPENAI_API_KEY) || null;
-    this.model = model || (provider === 'gemini' ? 'gemini-3.8-flash' : 'gpt-4o-mini');
+    this.model = model || (provider === 'gemini' ? 'gemini-4-hydrogen' : 'gpt-4o-mini');
     this.client = client;
 
     const isTest = process.env.NODE_ENV === 'test' ||
@@ -564,7 +564,7 @@ Do not include markdown backticks or commentary outside the JSON.`;
       return `AI Response to: ${promptText}`;
     }
 
-    const candidateModels = [this.model, 'gemini-3.8-flash', 'gemini-flash-latest', 'gemma-4-26b-a4b-it', 'gemini-3.5-flash'];
+    const candidateModels = [this.model, 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemma-4-26b-a4b-it', 'gemini-3.5-flash'];
     const uniqueModels = [...new Set(candidateModels.filter(Boolean))];
 
     if (GoogleGenAIClass && this.apiKey) {
