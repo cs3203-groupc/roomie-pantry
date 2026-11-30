@@ -2,8 +2,10 @@
  * RoomiePantry Application Bootstrap
  */
 import { systemApi } from './api.js';
-import { getCurrentUser } from './state.js';
+import { getCurrentUser, subscribeUser } from './state.js';
 import { initAuth } from './auth.js';
+import { initSettings } from './settings.js';
+import { initInfo, updateInfoStorage, updateInfoSyncState } from './info.js';
 import { initAllergy, syncAllergiesFromBackend } from './allergy.js';
 import { initPantry, fetchPantry } from './pantry.js';
 import { initAlerts, fetchAlerts, fetchCookNow } from './alerts.js';
@@ -13,30 +15,19 @@ import { initRecipe, cookSingleItem, cookSelectedItems } from './recipe.js';
 export async function fetchStorageInfo() {
   try {
     const data = await systemApi.getStorageInfo();
-    const badge = document.getElementById('storageBadge');
-    if (!badge) return;
-
-    if (data.type === 'firebase') {
-      badge.textContent = '🔥 Firebase Firestore';
-      badge.parentElement.className = 'status-badge status-badge-firebase';
-    } else if (data.type === 'sqlite') {
-      badge.textContent = '💾 SQLite Persistent';
-      badge.parentElement.className = 'status-badge status-badge-sqlite';
-    } else {
-      badge.textContent = '⚡ Memory';
-      badge.parentElement.className = 'status-badge';
-    }
+    updateInfoStorage(data);
+    return true;
   } catch (_e) {
-    // Non-critical status indicator
+    updateInfoStorage(null);
+    return false;
   }
 }
 
 export async function refreshAll() {
-  const syncStatus = document.getElementById('syncStatus');
-  if (syncStatus) syncStatus.textContent = 'Syncing...';
+  updateInfoSyncState('syncing');
 
   try {
-    await Promise.allSettled([
+    const results = await Promise.allSettled([
       fetchPantry(),
       fetchAlerts(),
       fetchCookNow(),
@@ -49,10 +40,46 @@ export async function refreshAll() {
       await syncAllergiesFromBackend(user.username);
     }
 
-    if (syncStatus) syncStatus.textContent = 'Server Live';
+    const hasFailure = results.some(
+      (r) => r.status === 'rejected' || r.value === false
+    );
+    if (hasFailure) {
+      updateInfoSyncState('error');
+    } else {
+      updateInfoSyncState('live', new Date());
+    }
   } catch (err) {
     console.error('Error during refreshAll:', err);
-    if (syncStatus) syncStatus.textContent = 'Sync Error';
+    updateInfoSyncState('error');
+  }
+}
+
+export function switchKitchenView(view = 'all') {
+  document.querySelectorAll('.room-pill').forEach(pill => {
+    const isActive = pill.getAttribute('data-view') === view;
+    pill.classList.toggle('active', isActive);
+    pill.setAttribute('aria-pressed', String(isActive));
+  });
+
+  const grid = document.querySelector('.grid-container');
+  if (grid) {
+    grid.setAttribute('data-view', view);
+  }
+
+  document.querySelectorAll('.card[data-section]').forEach(card => {
+    const section = card.getAttribute('data-section');
+    const visible = view === 'all' || section === view;
+    card.classList.toggle('view-hidden', !visible);
+  });
+}
+
+function updateKitchenGreeting(user) {
+  const greeting = document.getElementById('kitchenGreeting');
+  if (!greeting) return;
+  if (user && user.username) {
+    greeting.textContent = `✨ Welcome home, ${user.name || user.username}!`;
+  } else {
+    greeting.textContent = '✨ Welcome home, roommates!';
   }
 }
 
@@ -60,12 +87,26 @@ export function initApp() {
   // Initialize Auth
   initAuth({
     onLoginSuccess: (user) => {
+      updateKitchenGreeting(user);
       syncAllergiesFromBackend(user.username);
       refreshAll();
     },
     onLogout: () => {
+      updateKitchenGreeting(null);
       refreshAll();
     }
+  });
+
+  subscribeUser(updateKitchenGreeting);
+  updateKitchenGreeting(getCurrentUser());
+  initSettings();
+  initInfo({ onSyncRequested: () => refreshAll() });
+
+  // Wire Kitchen Room Switcher
+  document.querySelectorAll('.room-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      switchKitchenView(pill.getAttribute('data-view') || 'all');
+    });
   });
 
   // Initialize Allergy Settings
@@ -73,7 +114,10 @@ export function initApp() {
 
   // Initialize Pantry
   initPantry({
-    onCookSingle: (name) => cookSingleItem(name),
+    onCookSingle: (name) => {
+      switchKitchenView('all');
+      cookSingleItem(name);
+    },
     onPantryUpdated: () => {
       fetchAlerts();
       fetchCookNow();
@@ -82,8 +126,14 @@ export function initApp() {
 
   // Initialize Alerts & Cook-Now
   initAlerts({
-    onCookSingle: (name) => cookSingleItem(name),
-    onCookSelected: () => cookSelectedItems()
+    onCookSingle: (name) => {
+      switchKitchenView('all');
+      cookSingleItem(name);
+    },
+    onCookSelected: () => {
+      switchKitchenView('all');
+      cookSelectedItems();
+    }
   });
 
   // Initialize Grocery

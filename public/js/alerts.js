@@ -59,8 +59,10 @@ export async function fetchAlerts() {
     if (redSpan) redSpan.textContent = summary.red || 0;
     if (yellowSpan) yellowSpan.textContent = summary.yellow || 0;
     if (greenSpan) greenSpan.textContent = summary.green || 0;
+    return true;
   } catch (err) {
     console.error('Error fetching alerts:', err);
+    return false;
   }
 }
 
@@ -71,12 +73,12 @@ export async function fetchCookNow() {
     const data = await pantryApi.getCookNow();
     const recommendations = data.recommendations || [];
 
-    if (!list) return;
+    if (!list) return true;
     list.innerHTML = '';
 
     if (recommendations.length === 0) {
       list.innerHTML = '<div class="empty-state">No urgent recommendations right now.</div>';
-      return;
+      return true;
     }
 
     recommendations.forEach(rec => {
@@ -128,11 +130,13 @@ export async function fetchCookNow() {
       div.appendChild(cookBtn);
       list.appendChild(div);
     });
+    return true;
   } catch (err) {
     console.error('Error fetching cook now:', err);
     if (list) {
       list.innerHTML = '<div class="empty-state text-danger">Failed to load cook-now items.</div>';
     }
+    return false;
   }
 }
 

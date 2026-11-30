@@ -24,7 +24,7 @@ class AIRecipeGen:
     def __init__(
         self,
         api_key: str | None = None,
-        model: str = "gemini-3.8-flash",
+        model: str = "gemini-4-hydrogen",
         provider: str = "gemini",
         stub: bool | None = None,
         client=None
@@ -142,7 +142,7 @@ class AIRecipeGen:
         if not self.api_key:
             return f"AI Response to: {prompt}"
 
-        candidate_models = [self.model, "gemini-3.8-flash", "gemini-flash-latest", "gemma-4-26b-a4b-it", "gemini-3.5-flash"]
+        candidate_models = [self.model, "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-flash-latest", "gemma-4-26b-a4b-it", "gemini-3.5-flash"]
         unique_models = []
         for m in candidate_models:
             if m and m not in unique_models:

@@ -26,8 +26,8 @@ export function initAllergy() {
     });
   }
 
-  // Preset buttons
-  const presetButtons = document.querySelectorAll('.preset-btn');
+  // Preset buttons (scoped to Allergy Shield card so Settings modal presets don't double-bind)
+  const presetButtons = document.querySelectorAll('#allergyCard .preset-btn');
   presetButtons.forEach(btn => {
     btn.addEventListener('click', async () => {
       const preset = btn.getAttribute('data-allergy') || btn.textContent.replace(/^\+\s*/, '').trim();
@@ -144,7 +144,7 @@ export function renderAllergies(allergiesList) {
   container.innerHTML = '';
 
   if (!allergiesList || allergiesList.length === 0) {
-    container.innerHTML = '<span class="subtitle" style="padding: 0.25rem 0.5rem;">No allergies configured. All ingredients are allowed.</span>';
+    container.innerHTML = '<span class="subtitle allergy-empty-hint">No allergies configured. All ingredients are allowed.</span>';
     return;
   }
 

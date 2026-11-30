@@ -1,7 +1,16 @@
 const path = require('path');
 const express = require('express');
 const { PantryStore } = require('./store');
-const { loginUser, createSession, getSession } = require('./auth');
+const {
+  loginUser,
+  createSession,
+  getSession,
+  getUserProfile,
+  validateDisplayName,
+  validateNewPassword,
+  updateUserName,
+  updateUserPassword
+} = require('./auth');
 const { pantryOwnerCheck } = require('./pantryOwner');
 const { AIRecipeGen, aiRecipeGen } = require('./aiRecipeGen');
 const AllergyHelper = require('../allergy_helper');
@@ -53,15 +62,104 @@ app.post('/login', (req, res) => {
   }
 
   const token = createSession(username);
+  const profile = getUserProfile(username);
 
   return res.status(200).json({
     message: 'Login successful',
     token,
     user: {
-      username
+      username,
+      name: profile ? profile.name : username
     }
   });
 });
+
+app.get('/user/settings', (req, res) => {
+  const requester = resolveRequester(req);
+  if (requester.invalidToken || !requester.authenticated || !requester.username) {
+    return res.status(401).json({ error: 'Unauthorized: Valid authentication session required' });
+  }
+
+  const profile = getUserProfile(requester.username);
+  if (!profile) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const allergies = store.getUserAllergies(requester.username);
+  return res.json({
+    username: profile.username,
+    name: profile.name,
+    allergies
+  });
+});
+
+function handleUpdateUserSettings(req, res) {
+  const requester = resolveRequester(req);
+  if (requester.invalidToken || !requester.authenticated || !requester.username) {
+    return res.status(401).json({ error: 'Unauthorized: Valid authentication session required' });
+  }
+
+  const profile = getUserProfile(requester.username);
+  if (!profile) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const { name, currentPassword, newPassword } = req.body || {};
+  const hasName = name !== undefined;
+  const hasPasswordChange = currentPassword !== undefined || newPassword !== undefined;
+
+  if (!hasName && !hasPasswordChange) {
+    return res.status(400).json({ error: 'No settings fields provided to update' });
+  }
+
+  // Validate all fields before applying any mutation
+  if (hasName) {
+    const nameCheck = validateDisplayName(name);
+    if (!nameCheck.valid) {
+      return res.status(400).json({ error: nameCheck.error });
+    }
+  }
+
+  if (hasPasswordChange) {
+    if (!currentPassword || typeof currentPassword !== 'string') {
+      return res.status(400).json({ error: 'Current password is required' });
+    }
+    if (!loginUser(requester.username, currentPassword)) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+    const pwCheck = validateNewPassword(newPassword);
+    if (!pwCheck.valid) {
+      return res.status(400).json({ error: pwCheck.error });
+    }
+  }
+
+  if (hasName) {
+    const nameResult = updateUserName(requester.username, name);
+    if (!nameResult.success) {
+      return res.status(nameResult.status || 400).json({ error: nameResult.error });
+    }
+  }
+
+  if (hasPasswordChange) {
+    const pwResult = updateUserPassword(requester.username, currentPassword, newPassword);
+    if (!pwResult.success) {
+      return res.status(pwResult.status || 400).json({ error: pwResult.error });
+    }
+  }
+
+  const updatedProfile = getUserProfile(requester.username);
+  const allergies = store.getUserAllergies(requester.username);
+
+  return res.status(200).json({
+    success: true,
+    user: updatedProfile,
+    allergies,
+    passwordUpdated: hasPasswordChange
+  });
+}
+
+app.patch('/user/settings', handleUpdateUserSettings);
+app.put('/user/settings', handleUpdateUserSettings);
 
 app.get('/user/allergies', (req, res) => {
   if (Array.isArray(req.query.username)) {

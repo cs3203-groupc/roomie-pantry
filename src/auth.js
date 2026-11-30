@@ -8,6 +8,10 @@ const users = {
   student1: 'password123'
 };
 
+const userProfiles = {
+  student1: { name: 'student1' }
+};
+
 function loginUser(username, password) {
   if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
     return false;
@@ -52,13 +56,96 @@ function revokeSession(token) {
   activeSessions.delete(token);
 }
 
+function getUserProfile(username) {
+  if (!username || typeof username !== 'string') return null;
+  if (!Object.prototype.hasOwnProperty.call(users, username)) {
+    return null;
+  }
+  const profile = Object.prototype.hasOwnProperty.call(userProfiles, username)
+    ? userProfiles[username]
+    : null;
+  return {
+    username,
+    name: profile && profile.name ? profile.name : username
+  };
+}
+
+function validateDisplayName(name) {
+  if (typeof name !== 'string') {
+    return { valid: false, error: 'Name must be a string' };
+  }
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Name cannot be empty' };
+  }
+  if (trimmed.length > 50) {
+    return { valid: false, error: 'Name must not exceed 50 characters' };
+  }
+  if (/[<>]/.test(trimmed)) {
+    return { valid: false, error: 'Name contains invalid characters' };
+  }
+  return { valid: true, value: trimmed };
+}
+
+function updateUserName(username, newName) {
+  if (!username || typeof username !== 'string' || !Object.prototype.hasOwnProperty.call(users, username)) {
+    return { success: false, status: 404, error: 'User not found' };
+  }
+  const check = validateDisplayName(newName);
+  if (!check.valid) {
+    return { success: false, status: 400, error: check.error };
+  }
+  userProfiles[username] = {
+    ...(Object.prototype.hasOwnProperty.call(userProfiles, username) ? userProfiles[username] : {}),
+    name: check.value
+  };
+  return {
+    success: true,
+    user: getUserProfile(username)
+  };
+}
+
+function validateNewPassword(newPassword) {
+  if (typeof newPassword !== 'string') {
+    return { valid: false, error: 'New password must be a string' };
+  }
+  if (newPassword.length < 6 || newPassword.length > 128 || !newPassword.trim()) {
+    return { valid: false, error: 'New password must be between 6 and 128 characters' };
+  }
+  return { valid: true };
+}
+
+function updateUserPassword(username, currentPassword, newPassword) {
+  if (!username || typeof username !== 'string' || !Object.prototype.hasOwnProperty.call(users, username)) {
+    return { success: false, status: 404, error: 'User not found' };
+  }
+  if (!currentPassword || typeof currentPassword !== 'string') {
+    return { success: false, status: 400, error: 'Current password is required' };
+  }
+  if (!loginUser(username, currentPassword)) {
+    return { success: false, status: 401, error: 'Current password is incorrect' };
+  }
+  const check = validateNewPassword(newPassword);
+  if (!check.valid) {
+    return { success: false, status: 400, error: check.error };
+  }
+  users[username] = newPassword;
+  return { success: true };
+}
+
 module.exports = {
   loginUser,
   createSession,
   getSession,
   revokeSession,
+  getUserProfile,
+  validateDisplayName,
+  validateNewPassword,
+  updateUserName,
+  updateUserPassword,
   activeSessions,
-  users
+  users,
+  userProfiles
 };
 
 

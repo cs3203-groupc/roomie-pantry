@@ -102,18 +102,23 @@ async function handleLoginSubmit(onLoginSuccess) {
     return;
   }
 
-  if (spinner) spinner.style.display = 'inline-block';
+  if (spinner) spinner.classList.remove('hidden');
   if (submitBtn) submitBtn.disabled = true;
   if (feedback) feedback.className = 'auth-alert hidden';
 
   try {
     const data = await authApi.login(username, password);
+    if (data.token) {
+      try {
+        localStorage.setItem('rp_token', data.token);
+      } catch (_e) {}
+    }
     const user = data.user || { username };
     setCurrentUser(user);
 
     if (passwordInput) passwordInput.value = '';
     closeLoginModal();
-    showToast(`Welcome back, ${user.username}!`, 'success');
+    showToast(`Welcome back, ${user.name || user.username}!`, 'success');
 
     if (typeof onLoginSuccess === 'function') {
       onLoginSuccess(user);
@@ -122,7 +127,7 @@ async function handleLoginSubmit(onLoginSuccess) {
     const msg = err.data && err.data.error ? err.data.error : err.message || 'Login failed';
     showLoginError(msg);
   } finally {
-    if (spinner) spinner.style.display = 'none';
+    if (spinner) spinner.classList.add('hidden');
     if (submitBtn) submitBtn.disabled = false;
   }
 }
@@ -139,6 +144,9 @@ function showLoginError(message) {
 
 function handleLogout(onLogout) {
   const user = getCurrentUser();
+  try {
+    localStorage.removeItem('rp_token');
+  } catch (_e) {}
   setCurrentUser(null);
   showToast('Signed out successfully', 'info');
 
@@ -155,7 +163,7 @@ export function renderAuthState(user) {
   if (user && user.username) {
     if (loggedOutBar) loggedOutBar.classList.add('hidden');
     if (loggedInBar) loggedInBar.classList.remove('hidden');
-    if (userBadge) userBadge.textContent = `👤 ${user.username}`;
+    if (userBadge) userBadge.textContent = `👤 ${user.name || user.username}`;
   } else {
     if (loggedOutBar) loggedOutBar.classList.remove('hidden');
     if (loggedInBar) loggedInBar.classList.add('hidden');
@@ -166,14 +174,15 @@ export function renderAuthState(user) {
 export function syncFormOwners(user) {
   const pantryOwner = document.getElementById('pantryOwner');
   const groceryOwner = document.getElementById('groceryOwner');
+  const displayName = user ? (user.name || user.username) : '';
 
   if (user && user.username) {
     if (pantryOwner && (!pantryOwner.value || pantryOwner.dataset.autoFilled === 'true')) {
-      pantryOwner.value = user.username;
+      pantryOwner.value = displayName;
       pantryOwner.dataset.autoFilled = 'true';
     }
     if (groceryOwner && (!groceryOwner.value || groceryOwner.dataset.autoFilled === 'true')) {
-      groceryOwner.value = user.username;
+      groceryOwner.value = displayName;
       groceryOwner.dataset.autoFilled = 'true';
     }
   } else {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RoomiePantry - Collaborative Kitchen & AI Recipe Hub</title>
+  <title>RoomiePantry - Our Cozy Shared Kitchen</title>
   <link rel="stylesheet" href="css/main.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/components.css">
@@ -14,41 +14,50 @@
 <body>
   <header>
     <div class="logo-group">
-      <div class="logo-badge">RP</div>
+      <div class="logo-badge" aria-hidden="true">🏡</div>
       <div>
         <h1>RoomiePantry</h1>
-        <div class="subtitle">Shared Grocery & Kitchen Management with AI Recipe Engine</div>
+        <div class="subtitle">Our cozy shared kitchen, pantry &amp; recipe notebook</div>
       </div>
     </div>
     <div class="header-right">
       <div id="userAccountSection" class="user-account">
         <div id="authLoggedOut" class="auth-bar">
-          <button type="button" class="btn btn-primary btn-sm" id="btnOpenLoginModal">🔑 Sign In</button>
+          <button type="button" class="btn btn-accent btn-sm" id="btnOpenLoginModal">👋 Roommate Sign In</button>
         </div>
         <div id="authLoggedIn" class="auth-bar hidden">
           <span class="user-badge" id="userBadge"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnOpenSettingsModal">⚙️ Settings</button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnLogout">Sign Out</button>
         </div>
       </div>
-      <div class="status-bar">
-        <div class="status-badge"><div class="dot"></div><span id="syncStatus">Server Live</span></div>
-        <div class="status-badge status-badge-sqlite"><span id="storageBadge">💾 SQLite Persistent</span></div>
-        <button type="button" class="btn btn-secondary btn-sm" id="btnRefresh">🔄 Refresh</button>
-      </div>
+      <button type="button" class="btn btn-secondary btn-sm btn-info-trigger" id="btnOpenInfoModal" aria-haspopup="dialog" title="System &amp; developer info">
+        <span class="dot" id="headerStatusDot"></span><span>ℹ️ Info</span>
+      </button>
     </div>
   </header>
-
+  <!-- Cozy Room Switcher -->
+  <nav class="kitchen-nav" aria-label="Kitchen sections">
+    <div class="kitchen-nav-pills">
+      <button type="button" class="room-pill active" data-view="all" aria-pressed="true">🏠 Whole Kitchen</button>
+      <button type="button" class="room-pill" data-view="pantry" aria-pressed="false">🥫 Pantry &amp; Fridge</button>
+      <button type="button" class="room-pill" data-view="grocery" aria-pressed="false">🛒 Grocery Run</button>
+      <button type="button" class="room-pill" data-view="recipes" aria-pressed="false">👩‍🍳 Recipe Notebook</button>
+    </div>
+    <div class="kitchen-greeting" id="kitchenGreeting">✨ Welcome home, roommates!</div>
+  </nav>
   <!-- Login Modal Dialog -->
   <dialog id="loginModal" class="auth-modal">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>User Sign In</h3>
+        <h3>🏡 Welcome to the Kitchen</h3>
         <button type="button" class="btn-close" id="btnCloseLoginModal" aria-label="Close">&times;</button>
       </div>
+      <p class="subtitle">Sign in to sync your personal shelf items and dietary preferences.</p>
       <form id="loginForm" class="auth-form">
         <div id="loginFeedback" class="auth-alert hidden"></div>
         <div class="form-group">
-          <label for="loginUsername">Username</label>
+          <label for="loginUsername">Roommate Username</label>
           <input type="text" id="loginUsername" placeholder="e.g. student1" autocomplete="username" required>
         </div>
         <div class="form-group">
@@ -58,52 +67,54 @@
         <div class="modal-actions">
           <button type="submit" class="btn btn-primary" id="btnSubmitLogin">
             <span id="loginSpinner" class="spinner hidden"></span>
-            <span>Sign In</span>
+            <span>Step Into Kitchen</span>
           </button>
         </div>
       </form>
     </div>
   </dialog>
+  <dialog id="settingsModal" class="auth-modal settings-modal"></dialog>
+  <dialog id="infoModal" class="auth-modal info-modal"></dialog>
 
   <div class="grid-container">
     <!-- AI Recipe Generator Card (AIRecipeGen) -->
-    <div class="card card-full-width card-accent-border" id="aiRecipeCard">
+    <div class="card card-full-width card-accent-border" id="aiRecipeCard" data-section="recipes">
       <div class="card-header">
-        <div class="card-title"><span>✨</span><span>AI Recipe Generator (AIRecipeGen)</span></div>
+        <div class="card-title"><span>👩‍🍳</span><span>AI Recipe Notebook (AIRecipeGen)</span></div>
         <div class="card-controls">
           <div id="recipeAllergyShield" class="allergy-shield-status">🛡️ Allergy Shield: <span id="shieldAllergyNames">None</span></div>
-          <span class="badge badge-indigo">Powered by Gemini Studio</span>
+          <span class="badge badge-indigo">✨ Gemini Kitchen</span>
         </div>
       </div>
       <div class="tab-nav">
-        <button type="button" class="tab-btn active" data-tab="pantryTab">Auto-Gen from Pantry</button>
-        <button type="button" class="tab-btn" data-tab="customTab">Custom Ingredients</button>
-        <button type="button" class="tab-btn" data-tab="chatTab">Ask AI Chef</button>
+        <button type="button" class="tab-btn active" data-tab="pantryTab">🥫 Cook from Pantry</button>
+        <button type="button" class="tab-btn" data-tab="customTab">🧺 Pick Ingredients</button>
+        <button type="button" class="tab-btn" data-tab="chatTab">💬 Ask Chef Roomie</button>
       </div>
       <div id="pantryTab" class="ai-tab-content">
-        <p class="subtitle">Generate a tailored recipe strictly utilizing ingredients available right now in your pantry.</p>
+        <p class="subtitle">Whip up a cozy meal using only what's already in the kitchen right now.</p>
         <div>
           <button type="button" class="btn btn-accent" id="btnGenPantry">
             <span id="pantrySpinner" class="spinner hidden"></span>
-            <span>✨ Generate Recipe from Current Pantry</span>
+            <span>✨ Surprise Us from the Pantry</span>
           </button>
         </div>
       </div>
       <div id="customTab" class="ai-tab-content hidden">
-        <p class="subtitle">Specify a custom ingredient list to generate an AI recipe strictly using those items.</p>
+        <p class="subtitle">Got a few specific ingredients in mind? Enter them below or check items in the pantry.</p>
         <div class="form-row">
           <div class="form-row-2"><input type="text" id="customInput" placeholder="e.g. tofu, spinach, garlic, soy sauce"></div>
           <button type="button" class="btn btn-accent" id="btnGenCustom">
-            <span id="customSpinner" class="spinner hidden"></span><span>Generate</span>
+            <span id="customSpinner" class="spinner hidden"></span><span>Cook This</span>
           </button>
         </div>
       </div>
       <div id="chatTab" class="ai-tab-content hidden">
-        <p class="subtitle">Ask any culinary question, substitute recommendations, or cooking technique queries.</p>
+        <p class="subtitle">Need a quick swap, cooking tip, or 10-minute dinner idea? Ask away!</p>
         <div class="form-row">
-          <div class="form-row-2"><input type="text" id="promptInput" placeholder="e.g. What can I cook with eggs and spinach in under 10 minutes?"></div>
+          <div class="form-row-2"><input type="text" id="promptInput" placeholder="e.g. What can we cook with eggs and spinach in 10 minutes?"></div>
           <button type="button" class="btn btn-accent" id="btnQuery">
-            <span id="querySpinner" class="spinner hidden"></span><span>Ask AI</span>
+            <span id="querySpinner" class="spinner hidden"></span><span>Ask Chef</span>
           </button>
         </div>
       </div>
@@ -115,55 +126,64 @@
               <div class="recipe-meta-bar" id="recipeMetaBar">
                 <span class="meta-tag" id="recipeTime">⏱️ 15 mins</span>
                 <span class="meta-tag" id="recipeServings">👤 1 serving</span>
-                <span class="meta-tag meta-tag-zero-waste">🍳 Zero Waste</span>
+                <span class="meta-tag meta-tag-zero-waste">🌿 Zero Waste</span>
               </div>
             </div>
           </div>
-          <div><label class="section-label">Ingredients Needed:</label><div class="ingredient-chips" id="recipeIngredients"></div></div>
-          <div><label class="section-label">Step-by-Step Cooking Instructions:</label><div class="instructions-container" id="recipeInstructions"></div></div>
+          <div><label class="section-label">Ingredients Needed</label><div class="ingredient-chips" id="recipeIngredients"></div></div>
+          <div><label class="section-label">Step-by-Step Instructions</label><div class="instructions-container" id="recipeInstructions"></div></div>
         </div>
         <div class="ai-chat-response hidden" id="aiTextBox"></div>
       </div>
     </div>
 
-    <!-- Dietary & Allergy Settings Card -->
-    <div class="card" id="allergyCard">
+    <!-- Pantry Inventory Card -->
+    <div class="card" id="pantryCard" data-section="pantry">
       <div class="card-header">
-        <div class="card-title"><span>🛡️</span><span>Dietary & Allergy Settings</span></div>
-        <span class="badge badge-green" id="allergyCountBadge">0 configured</span>
-      </div>
-      <div class="allergy-body">
-        <p class="subtitle">Configured allergies are strictly excluded from AI recipe suggestions.</p>
-        <div class="quick-presets">
-          <span class="preset-label">Quick Add:</span>
-          <button type="button" class="preset-btn" data-allergy="Peanuts">+ Peanuts</button>
-          <button type="button" class="preset-btn" data-allergy="Dairy">+ Dairy</button>
-          <button type="button" class="preset-btn" data-allergy="Gluten">+ Gluten</button>
-          <button type="button" class="preset-btn" data-allergy="Shellfish">+ Shellfish</button>
-          <button type="button" class="preset-btn" data-allergy="Eggs">+ Eggs</button>
-          <button type="button" class="preset-btn" data-allergy="Soy">+ Soy</button>
-          <button type="button" class="preset-btn" data-allergy="Tree Nuts">+ Tree Nuts</button>
+        <div class="card-title"><span>🥫</span><span>Our Pantry &amp; Fridge</span></div>
+        <div class="card-controls">
+          <button type="button" id="btnPantryCookSelected" class="btn btn-accent btn-sm hidden">
+            🍳 Cook (<span class="selected-count-badge">0</span>)
+          </button>
+          <span class="badge badge-green" id="pantryCount">0 items</span>
         </div>
-        <form id="addAllergyForm" class="allergy-form">
-          <input type="text" id="allergyInput" placeholder="Add custom allergy (e.g. Strawberries)">
-          <button type="submit" class="btn btn-sm btn-accent">Add</button>
-        </form>
-        <div id="allergyChipsList" class="allergy-chips-container"></div>
       </div>
+      <form id="addPantryForm" class="form-group pantry-add-box">
+        <div class="form-row">
+          <div class="form-group form-row-2"><label for="pantryName">What's going in?</label><input type="text" id="pantryName" placeholder="e.g. Oat Milk, Sourdough, Eggs" required></div>
+          <div class="form-group form-row-1"><label for="pantryQty">Qty</label><input type="number" id="pantryQty" value="1" min="1" required></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group form-row-1-5"><label for="pantryExpiry">Best By</label><input type="date" id="pantryExpiry" required></div>
+          <div class="form-group form-row-1"><label for="pantryOwner">Roommate</label><input type="text" id="pantryOwner" placeholder="Alex (optional)"></div>
+        </div>
+        <div class="form-footer">
+          <label class="checkbox-label"><input type="checkbox" id="pantryIsShared" checked><span>🤝 Share with roommates</span></label>
+          <button type="submit" class="btn btn-sm">+ Stock Pantry</button>
+        </div>
+      </form>
+      <div class="pantry-toolbar">
+        <input type="search" id="pantrySearch" class="pantry-search" placeholder="🔍 Find ingredients...">
+        <div class="filter-pills">
+          <button type="button" class="filter-pill active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-pill" data-filter="shared" aria-pressed="false">🤝 Shared</button>
+          <button type="button" class="filter-pill" data-filter="private" aria-pressed="false">🔒 Private</button>
+        </div>
+      </div>
+      <ul id="pantryList" class="item-list"></ul>
     </div>
-
     <!-- Expiration Alerts & Cook Now Card -->
-    <div class="card" id="alertsCard">
+    <div class="card" id="alertsCard" data-section="pantry">
       <div class="card-header">
-        <div class="card-title"><span>⏱️</span><span>Expiration Alerts & Cook Now</span></div>
+        <div class="card-title"><span>⏱️</span><span>Freshness Check &amp; Cook Now</span></div>
       </div>
       <div class="alerts-summary">
-        <div class="alert-pill"><span class="count count-red" id="countRed">0</span><span class="label">Needs Attention</span></div>
-        <div class="alert-pill"><span class="count count-yellow" id="countYellow">0</span><span class="label">Expiring Soon</span></div>
-        <div class="alert-pill"><span class="count count-green" id="countGreen">0</span><span class="label">Fresh</span></div>
+        <div class="alert-pill alert-pill-red"><span class="count count-red" id="countRed">0</span><span class="label">🚨 Use Today</span></div>
+        <div class="alert-pill alert-pill-yellow"><span class="count count-yellow" id="countYellow">0</span><span class="label">⏳ Eat Soon</span></div>
+        <div class="alert-pill alert-pill-green"><span class="count count-green" id="countGreen">0</span><span class="label">🌿 Crisp &amp; Fresh</span></div>
       </div>
       <div class="form-footer">
-        <label class="section-label">Cook-Now Priority Items:</label>
+        <label class="section-label">Priority Cook-Now Picks</label>
         <div class="card-controls">
           <button type="button" class="btn btn-secondary btn-sm" id="btnSelectAll">Select All</button>
           <button type="button" id="btnCookSelected" class="btn btn-accent btn-sm hidden">
@@ -174,49 +194,52 @@
       <div id="cookNowList" class="item-list"></div>
     </div>
 
-    <!-- Pantry Inventory Card -->
-    <div class="card" id="pantryCard">
-      <div class="card-header">
-        <div class="card-title"><span>🥫</span><span>Pantry Inventory</span></div>
-        <div class="card-controls">
-          <button type="button" id="btnPantryCookSelected" class="btn btn-accent btn-sm hidden">
-            🍳 Cook (<span class="selected-count-badge">0</span>)
-          </button>
-          <span class="subtitle" id="pantryCount">0 items</span>
-        </div>
-      </div>
-      <form id="addPantryForm" class="form-group">
-        <div class="form-row">
-          <div class="form-group form-row-2"><label for="pantryName">Item Name</label><input type="text" id="pantryName" placeholder="e.g. Milk, Eggs, Rice" required></div>
-          <div class="form-group form-row-1"><label for="pantryQty">Qty</label><input type="number" id="pantryQty" value="1" min="1" required></div>
-        </div>
-        <div class="form-row">
-          <div class="form-group form-row-1-5"><label for="pantryExpiry">Expires On</label><input type="date" id="pantryExpiry" required></div>
-          <div class="form-group form-row-1"><label for="pantryOwner">Owner</label><input type="text" id="pantryOwner" placeholder="Alex (optional)"></div>
-        </div>
-        <div class="form-footer">
-          <label class="checkbox-label"><input type="checkbox" id="pantryIsShared" checked><span>Shared with household</span></label>
-          <button type="submit" class="btn btn-sm">Add Item</button>
-        </div>
-      </form>
-      <ul id="pantryList" class="item-list"></ul>
-    </div>
-
     <!-- Shared Grocery List Card -->
-    <div class="card" id="groceryCard">
+    <div class="card" id="groceryCard" data-section="grocery">
       <div class="card-header">
-        <div class="card-title"><span>🛒</span><span>Shared Grocery List</span></div>
-        <span class="subtitle" id="groceryCount">0 items</span>
+        <div class="card-title"><span>🛒</span><span>Shared Grocery Run</span></div>
+        <div class="card-controls">
+          <span class="subtitle" id="groceryProgressText"></span>
+          <span class="badge badge-indigo" id="groceryCount">0 items</span>
+        </div>
       </div>
+      <div class="grocery-progress-bar"><div class="grocery-progress-fill" id="groceryProgressFill"></div></div>
       <form id="addGroceryForm" class="form-row">
-        <div class="form-group form-row-2"><label for="groceryName">Item</label><input type="text" id="groceryName" placeholder="e.g. Coffee Beans" required></div>
-        <div class="form-group form-row-1"><label for="groceryOwner">Requested By</label><input type="text" id="groceryOwner" placeholder="Jamie"></div>
-        <button type="submit" class="btn btn-sm">Add</button>
+        <div class="form-group form-row-2"><label for="groceryName">Need from store</label><input type="text" id="groceryName" placeholder="e.g. Coffee Beans, Avocados" required></div>
+        <div class="form-group form-row-1"><label for="groceryOwner">Asked by</label><input type="text" id="groceryOwner" placeholder="Jamie"></div>
+        <button type="submit" class="btn btn-sm">+ Add</button>
       </form>
       <div id="groceryList" class="item-list"></div>
     </div>
+
+    <!-- Dietary & Allergy Settings Card -->
+    <div class="card" id="allergyCard" data-section="recipes">
+      <div class="card-header">
+        <div class="card-title"><span>🛡️</span><span>Dietary &amp; Allergy Shield</span></div>
+        <span class="badge badge-green" id="allergyCountBadge">0 configured</span>
+      </div>
+      <div class="allergy-body">
+        <p class="subtitle">Keep every roommate's plate safe—these are always left out of AI recipes.</p>
+        <div class="quick-presets">
+          <span class="preset-label">Quick Add:</span>
+          <button type="button" class="preset-btn" data-allergy="Peanuts">🥜 Peanuts</button>
+          <button type="button" class="preset-btn" data-allergy="Dairy">🧀 Dairy</button>
+          <button type="button" class="preset-btn" data-allergy="Gluten">🌾 Gluten</button>
+          <button type="button" class="preset-btn" data-allergy="Shellfish">🦐 Shellfish</button>
+          <button type="button" class="preset-btn" data-allergy="Eggs">🥚 Eggs</button>
+          <button type="button" class="preset-btn" data-allergy="Soy">🫘 Soy</button>
+          <button type="button" class="preset-btn" data-allergy="Tree Nuts">🌰 Tree Nuts</button>
+        </div>
+        <form id="addAllergyForm" class="allergy-form">
+          <input type="text" id="allergyInput" placeholder="Add another allergy (e.g. Strawberries)">
+          <button type="submit" class="btn btn-sm btn-accent">Add</button>
+        </form>
+        <div id="allergyChipsList" class="allergy-chips-container"></div>
+      </div>
+    </div>
   </div>
 
+  <button type="button" class="btn btn-secondary btn-floating-sync" id="btnRefresh" title="Sync kitchen data" aria-label="Sync kitchen data">🔄 Sync</button>
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>
 </body>

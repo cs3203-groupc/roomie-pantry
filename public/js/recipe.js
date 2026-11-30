@@ -68,7 +68,7 @@ export function switchAITab(tabId) {
 export async function generateFromPantry() {
   const spinner = document.getElementById('pantrySpinner');
   const btn = document.getElementById('btnGenPantry');
-  if (spinner) spinner.style.display = 'inline-block';
+  if (spinner) spinner.classList.remove('hidden');
   if (btn) btn.disabled = true;
 
   try {
@@ -87,7 +87,7 @@ export async function generateFromPantry() {
     const msg = err.data && err.data.error ? err.data.error : err.message;
     showToast(`Failed to generate recipe: ${msg}`, 'error');
   } finally {
-    if (spinner) spinner.style.display = 'none';
+    if (spinner) spinner.classList.add('hidden');
     if (btn) btn.disabled = false;
   }
 }
@@ -137,7 +137,7 @@ export async function cookIngredients(items) {
 
   const spinner = document.getElementById('customSpinner');
   const btn = document.getElementById('btnGenCustom');
-  if (spinner) spinner.style.display = 'inline-block';
+  if (spinner) spinner.classList.remove('hidden');
   if (btn) btn.disabled = true;
 
   try {
@@ -161,7 +161,7 @@ export async function cookIngredients(items) {
     const msg = err.data && err.data.error ? err.data.error : err.message;
     showToast(`Failed to generate recipe: ${msg}`, 'error');
   } finally {
-    if (spinner) spinner.style.display = 'none';
+    if (spinner) spinner.classList.add('hidden');
     if (btn) btn.disabled = false;
   }
 }
@@ -177,7 +177,7 @@ export async function queryAIChef() {
 
   const spinner = document.getElementById('querySpinner');
   const btn = document.getElementById('btnQuery');
-  if (spinner) spinner.style.display = 'inline-block';
+  if (spinner) spinner.classList.remove('hidden');
   if (btn) btn.disabled = true;
 
   try {
@@ -192,7 +192,7 @@ export async function queryAIChef() {
     const msg = err.data && err.data.error ? err.data.error : err.message;
     showToast(`Failed to query AI Chef: ${msg}`, 'error');
   } finally {
-    if (spinner) spinner.style.display = 'none';
+    if (spinner) spinner.classList.add('hidden');
     if (btn) btn.disabled = false;
   }
 }
