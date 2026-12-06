@@ -52,6 +52,30 @@ export function initAuth({ onLoginSuccess, onLogout } = {}) {
     syncFormOwners(user);
   });
 
+// Handle expired or invalid sessions
+if (
+  typeof window !== 'undefined' &&
+  typeof window.addEventListener === 'function'
+) {
+  window.addEventListener('sessionExpired', () => {
+    showToast(
+      'Your session has expired. Please sign in again.',
+      'error'
+    );
+
+    openLoginModal();
+
+    if (typeof onLogout === 'function') {
+      onLogout(null);
+    }
+  });
+}
+
+// Clear stale user information if no token exists
+  if (getCurrentUser() && !localStorage.getItem('rp_token')) {
+    setCurrentUser(null);
+  }
+
   // Initial render
   const initialUser = getCurrentUser();
   renderAuthState(initialUser);

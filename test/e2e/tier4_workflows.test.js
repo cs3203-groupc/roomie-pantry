@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 
 const { app, getOffsetDateString, resetStore } = require('./helpers');
+const { authenticatedRequest } = require('../helpers/authRequest');
 
 describe('Tier 4: Real-World Household Application Workflows (6 End-to-End Scenarios)', () => {
   beforeEach(() => {
@@ -130,8 +131,8 @@ describe('Tier 4: Real-World Household Application Workflows (6 End-to-End Scena
     assert.equal(cookNowRes.body.recommendations[0].itemName, 'Whole Milk');
 
     // 4. Housemate prepares and consumes the urgent items
-    await request(app).delete(`/pantry/items/${urgentMilk.id}`).expect(200);
-    await request(app).delete(`/pantry/items/${urgentSpinach.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${urgentMilk.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${urgentSpinach.id}`).expect(200);
 
     // 5. Expiration alerts reflect zero food waste and zero red items remaining
     const updatedAlerts = await request(app).get('/pantry/alerts').expect(200);
@@ -194,9 +195,9 @@ describe('Tier 4: Real-World Household Application Workflows (6 End-to-End Scena
     await request(app).post('/grocery/items').send({ name: 'Stale Grocery 2' });
 
     // 3. Batch deletion of all items during apartment move-out
-    await request(app).delete(`/pantry/items/${i1.id}`).expect(200);
-    await request(app).delete(`/pantry/items/${i2.id}`).expect(200);
-    await request(app).delete(`/pantry/items/${i3.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${i1.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${i2.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${i3.id}`).expect(200);
 
     // 4. Verify clean inventory state
     const pantryList = (await request(app).get('/pantry/items').expect(200)).body.items;
@@ -221,8 +222,8 @@ describe('Tier 4: Real-World Household Application Workflows (6 End-to-End Scena
     // 1. Fire sequence of hostile, malformed, and adversarial inputs
     await request(app).post('/login').send({ username: '__proto__', password: 'bad' }).expect(401);
     await request(app).post('/pantry/items').send({}).expect(400);
-    await request(app).delete('/pantry/items/not-a-number').expect(400);
-    await request(app).delete('/pantry/items/999999').expect(404);
+    await authenticatedRequest(app).delete('/pantry/items/not-a-number').expect(400);
+    await authenticatedRequest(app).delete('/pantry/items/999999').expect(404);
     await request(app).post('/grocery/items').send({}).expect(400);
     await request(app).patch('/grocery/items/999999').send({ checked: true }).expect(404);
     await request(app).post('/ai/recipe').send({ items: [] }).expect(400);

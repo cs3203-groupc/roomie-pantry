@@ -5,11 +5,13 @@ const crypto = require('crypto');
 const activeSessions = new Map();
 
 const users = {
-  student1: 'password123'
+  student1: 'password123',
+  student2: 'password456'
 };
 
 const userProfiles = {
-  student1: { name: 'student1' }
+  student1: { name: 'student1' },
+  student2: { name: 'student2' }
 };
 
 function loginUser(username, password) {

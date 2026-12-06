@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 
 const { app, getOffsetDateString, resetStore } = require('./helpers');
+const { authenticatedRequest } = require('../helpers/authRequest');
 
 describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
   beforeEach(() => {
@@ -139,7 +140,7 @@ describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
         })
         .expect(201);
 
-      const delRes = await request(app)
+      const delRes = await authenticatedRequest(app)
         .delete(`/pantry/items/${createRes.body.id}`)
         .expect(200);
 
@@ -158,7 +159,7 @@ describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
         })
         .expect(201);
 
-      await request(app)
+      await authenticatedRequest(app)
         .delete(`/pantry/items/${createRes.body.id}`)
         .expect(200);
 
@@ -414,7 +415,7 @@ describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
       const item = (await request(app).post('/pantry/items').send({ name: 'Thyme', expiresOn: getOffsetDateString(30) })).body;
       const initial = (await request(app).get('/sync').expect(200)).body.version;
 
-      await request(app)
+      await authenticatedRequest(app)
         .delete(`/pantry/items/${item.id}`)
         .expect(200);
 
@@ -589,7 +590,7 @@ describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
   // =========================================================================
   describe('Feature 8: Authorization & Security Basics', () => {
     test('T1.36: Non-numeric pantry item ID returns 400', async () => {
-      const res = await request(app)
+      const res = await authenticatedRequest(app)
         .delete('/pantry/items/not-a-number')
         .expect(400);
 
@@ -597,7 +598,7 @@ describe('Tier 1: Feature Coverage (40+ Tests Across 8 Core Features)', () => {
     });
 
     test('T1.37: Non-existent pantry item ID returns 404 on delete', async () => {
-      const res = await request(app)
+      const res = await authenticatedRequest(app)
         .delete('/pantry/items/999999')
         .expect(404);
 

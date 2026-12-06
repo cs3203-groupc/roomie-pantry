@@ -8,6 +8,7 @@ const request = require('supertest');
 
 const { app, store, getOffsetDateString, resetStore } = require('./helpers');
 const { createSession, activeSessions } = require('../../src/auth');
+const { authenticatedRequest } = require('../helpers/authRequest');
 
 describe('Tier 5: Adversarial Edge-Case Hardening & CWE Mitigations', () => {
   beforeEach(() => {
@@ -25,7 +26,7 @@ describe('Tier 5: Adversarial Edge-Case Hardening & CWE Mitigations', () => {
       const item2 = (await request(app).post('/pantry/items').send({ name: 'Banana', expiresOn: getOffsetDateString(7) })).body;
 
       // Attacker attempts HPP on deletion: DELETE /pantry/items/:id?id=2 or duplicate params
-      const res = await request(app).delete(`/pantry/items/${item1.id}?id=${item2.id}`).expect(200);
+      const res = await authenticatedRequest(app).delete(`/pantry/items/${item1.id}?id=${item2.id}`).expect(200);
       assert.equal(res.body.success, true);
       assert.equal(res.body.id, item1.id);
 
@@ -103,9 +104,8 @@ describe('Tier 5: Adversarial Edge-Case Hardening & CWE Mitigations', () => {
       ).body;
 
       // student2 attempts to delete student1's private item
-      const res = await request(app)
+      const res = await authenticatedRequest(app, 'student2')
         .delete(`/pantry/items/${item.id}`)
-        .set('x-user', 'student2')
         .expect(403);
 
       assert.ok(res.body.error);

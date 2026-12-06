@@ -290,34 +290,55 @@ app.get('/pantry/items', (_req, res) => {
 });
 
 app.delete('/pantry/items/:id', (req, res) => {
-  const requester = resolveRequester(req);
-  if (requester.invalidToken || (req.headers['x-enforce-auth'] === 'true' && !requester.username)) {
-    return res.status(401).json({ error: 'Unauthorized: Valid authentication session required' });
+  // Verify the requester's authenticated session
+  const authHeader = req.headers.authorization || '';
+
+  const token = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7)
+    : null;
+
+  const session = token ? getSession(token) : null;
+
+  if (!session || !session.username) {
+    return res.status(401).json({
+      error: 'Unauthorized: Valid authentication session required'
+    });
   }
 
   const id = Number(req.params.id);
-  if (Number.isNaN(id) || !Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: 'valid id required' });
+
+  // Validate the pantry item ID
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({
+      error: 'Valid ID required'
+    });
   }
 
-  const targetItem = store.items.find((item) => item.id === id);
+  // Check whether the item exists
+  const targetItem = store.listPantryItems().find(
+    item => item.id === id
+  );
+
   if (!targetItem) {
-    return res.status(404).json({ error: 'pantry item not found' });
+    return res.status(404).json({
+      error: 'Pantry item not found'
+    });
   }
 
-  // Check authorization via pantryOwnerCheck
-  const effectiveRequester = requester.username || req.query.username || null;
-  if (effectiveRequester && !targetItem.isShared) {
-    if (!pantryOwnerCheck(effectiveRequester, id, store)) {
-      return res.status(403).json({
-        error: 'Forbidden: You are not authorized to modify or delete this private pantry item'
-      });
-    }
+  // Verify pantry ownership
+  if (!pantryOwnerCheck(session.username, id, store)) {
+    return res.status(403).json({
+      error: 'Forbidden: You cannot delete another roommate’s private pantry item'
+    });
   }
 
+  // Delete only after authorization succeeds
   const deleted = store.deletePantryItem(id);
+
   if (!deleted) {
-    return res.status(404).json({ error: 'pantry item not found' });
+    return res.status(404).json({
+      error: 'Pantry item not found'
+    });
   }
 
   return res.json({ success: true, id });
