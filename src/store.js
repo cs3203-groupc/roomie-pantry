@@ -1,5 +1,6 @@
 const { aiRecipeGen } = require('./aiRecipeGen');
 const { createStorage } = require('./db');
+const AllergyHelper = require('../allergy_helper');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,6 +15,8 @@ class PantryStore {
     this.items = [];
     this.groceryList = [];
     this.notifications = [];
+    this.userAllergies = new Map();
+    this.currentUser = options.currentUser ?? null;
 
     if (options.persist || options.dbPath || options.storageType) {
       this.initPersistence(options);
@@ -27,32 +30,49 @@ class PantryStore {
     });
 
     const saved = this.storage.loadState();
-    if (saved) {
-      this.items = saved.items || [];
-      this.groceryList = saved.groceryList || [];
-      this.notifications = saved.notifications || [];
-      this.version = saved.version || 0;
-      this.nextItemId = saved.nextItemId || 1;
-      this.nextGroceryId = saved.nextGroceryId || 1;
+    if (saved && typeof saved.then === 'function') {
+      saved.then((state) => {
+        if (state) this._applySavedState(state);
+      }).catch((err) => {
+        console.error('Failed to load async state:', err);
+      });
+    } else if (saved) {
+      this._applySavedState(saved);
+    }
+  }
+
+  _applySavedState(saved) {
+    this.items = saved.items || [];
+    this.groceryList = saved.groceryList || [];
+    this.notifications = saved.notifications || [];
+    this.version = saved.version || 0;
+    this.nextItemId = saved.nextItemId || 1;
+    this.nextGroceryId = saved.nextGroceryId || 1;
+    if (saved.userAllergies) {
+      for (const [user, allergies] of Object.entries(saved.userAllergies)) {
+        this.userAllergies.set(user, new Set(allergies));
+      }
     }
   }
 
   addPantryItem({ name, owner = null, quantity = 1, expiresOn, isShared = true }) {
+    const finalQuantity = (quantity === null || quantity === undefined) ? 1 : Number(quantity);
     const item = {
-      id: this.nextItemId++,
+      id: this.nextItemId,
       name,
       owner,
-      quantity,
+      quantity: finalQuantity,
       expiresOn,
       isShared: Boolean(isShared),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
-    this.items.push(item);
     if (this.storage) {
       this.storage.savePantryItem(item);
     }
+    this.nextItemId++;
+    this.items.push(item);
     this.bumpVersion();
 
     const notif = {
@@ -69,12 +89,97 @@ class PantryStore {
     return item;
   }
 
-  listPantryItems() {
+  // CWE-639 fix: Authorization Bypass Through User-Controlled Key (IDOR) prevention.
+  // Validates item IDs and enforces ownership or shared-item permissions before
+  // allowing callers to view, query stock for, or delete pantry items by key.
+  _normalizeItemId(itemId) {
+    if (typeof itemId === 'number' && Number.isInteger(itemId) && itemId > 0) {
+      return itemId;
+    }
+    return null;
+  }
+
+  _isAuthorizedForItem(item, requester) {
+    if (!item) {
+      return false;
+    }
+    if (item.isShared) {
+      return true;
+    }
+    return typeof requester === 'string' && requester.trim() !== '' && item.owner === requester;
+  }
+
+  _assertAuthorizedForItem(item, requester) {
+    if (!this._isAuthorizedForItem(item, requester)) {
+      const err = new Error('Forbidden: not authorized to access this pantry item');
+      err.code = 'ERR_UNAUTHORIZED';
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  _getVisibleItems(requester = this.currentUser, enforceScope = false) {
+    if (enforceScope || (requester !== null && requester !== undefined)) {
+      return this.items.filter((item) => this._isAuthorizedForItem(item, requester));
+    }
     return this.items;
   }
 
-  getPantryStock() {
-    return this.items.map((item) => {
+  listPantryItems(requester = this.currentUser) {
+    return this._getVisibleItems(requester, arguments.length >= 1);
+  }
+
+  getPantryItem(itemId, requester = this.currentUser) {
+    const validId = this._normalizeItemId(itemId);
+    if (validId === null) {
+      return null;
+    }
+    const item = this.items.find((entry) => entry.id === validId);
+    if (!item) {
+      return null;
+    }
+    this._assertAuthorizedForItem(item, requester);
+    return item;
+  }
+
+  pantryStock(requesterOrOptions) {
+    let requester = this.currentUser;
+    let hasExplicitRequester = this.currentUser !== null;
+    let itemId;
+
+    if (requesterOrOptions !== undefined) {
+      if (requesterOrOptions !== null && typeof requesterOrOptions === 'object' && !Array.isArray(requesterOrOptions)) {
+        if ('requester' in requesterOrOptions) {
+          requester = requesterOrOptions.requester;
+          hasExplicitRequester = true;
+        }
+        if ('itemId' in requesterOrOptions) {
+          itemId = requesterOrOptions.itemId;
+        }
+      } else {
+        requester = requesterOrOptions;
+        hasExplicitRequester = true;
+      }
+    }
+
+    let sourceItems;
+
+    if (itemId !== undefined) {
+      const validId = this._normalizeItemId(itemId);
+      if (validId === null) {
+        return [];
+      }
+      const targetItem = this.items.find((item) => item.id === validId);
+      if (!targetItem) {
+        return [];
+      }
+      this._assertAuthorizedForItem(targetItem, requester);
+      sourceItems = [targetItem];
+    } else {
+      sourceItems = this._getVisibleItems(requester, hasExplicitRequester);
+    }
+
+    return sourceItems.map((item) => {
       let status = 'in stock';
       if (item.quantity <= 0) {
         status = 'out of stock';
@@ -89,32 +194,47 @@ class PantryStore {
     });
   }
 
-  deletePantryItem(itemId) {
-    const idx = this.items.findIndex((item) => item.id === itemId);
+  getPantryStock(requesterOrOptions) {
+    return this.pantryStock(requesterOrOptions);
+  }
+
+  deletePantryItem(itemId, requester = null) {
+    const validId = this._normalizeItemId(itemId);
+    if (validId === null) return false;
+    const idx = this.items.findIndex((item) => item.id === validId);
     if (idx === -1) return false;
+    const item = this.items[idx];
+    const effectiveRequester = (requester !== null && requester !== undefined) ? requester : this.currentUser;
+    if ((arguments.length >= 2 && requester !== null) || effectiveRequester !== null) {
+      if (!this._isAuthorizedForItem(item, effectiveRequester)) {
+        return false;
+      }
+    }
     this.items.splice(idx, 1);
     if (this.storage) {
-      this.storage.deletePantryItem(itemId);
+      this.storage.deletePantryItem(validId);
     }
     this.bumpVersion();
     return true;
   }
 
   addGroceryItem({ name, requestedBy = null, quantity = 1 }) {
+    const finalQuantity = (quantity === null || quantity === undefined) ? 1 : Number(quantity);
     const item = {
-      id: this.nextGroceryId++,
+      id: this.nextGroceryId,
       name,
       requestedBy,
-      quantity,
+      quantity: finalQuantity,
       checked: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
-    this.groceryList.push(item);
     if (this.storage) {
       this.storage.saveGroceryItem(item);
     }
+    this.nextGroceryId++;
+    this.groceryList.push(item);
     this.bumpVersion();
 
     const notif = {
@@ -173,21 +293,27 @@ class PantryStore {
     this.items = [];
     this.groceryList = [];
     this.notifications = [];
+    this.userAllergies.clear();
+    this.currentUser = null;
     this.version = 0;
     this.nextItemId = 1;
     this.nextGroceryId = 1;
     if (this.storage && this.storage.type === 'sqlite' && this.storage.db) {
-      this.storage.db.exec('DELETE FROM pantry_items; DELETE FROM grocery_items; DELETE FROM notifications; DELETE FROM store_metadata;');
+      this.storage.db.exec('DELETE FROM pantry_items; DELETE FROM grocery_items; DELETE FROM notifications; DELETE FROM user_allergies; DELETE FROM store_metadata;');
     }
   }
 
-  getExpirationAlerts(now = new Date()) {
-    const alerts = this.items.map((item) => {
+  getExpirationAlerts(now = new Date(), requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
+    const alerts = visibleItems.map((item) => {
       const expiresAt = new Date(item.expiresOn);
-      const diffDays = Math.ceil((expiresAt.getTime() - now.getTime()) / DAY_MS);
+      const time = expiresAt.getTime();
+      const diffDays = Number.isNaN(time) ? NaN : Math.ceil((time - now.getTime()) / DAY_MS);
 
       let status = 'green';
-      if (diffDays < 0) {
+      if (Number.isNaN(diffDays)) {
+        status = 'red';
+      } else if (diffDays < 0) {
         status = 'red';
       } else if (diffDays <= 2) {
         status = 'red';
@@ -202,7 +328,7 @@ class PantryStore {
         isShared: item.isShared,
         expiresOn: item.expiresOn,
         status,
-        daysUntilExpiry: diffDays
+        daysUntilExpiry: Number.isNaN(diffDays) ? null : diffDays
       };
     });
 
@@ -229,11 +355,13 @@ class PantryStore {
     return { summary, alerts, pushNotifications };
   }
 
-  getCookNowRecommendations(now = new Date()) {
-    const byUrgency = this.items
+  getCookNowRecommendations(now = new Date(), requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
+    const byUrgency = visibleItems
       .map((item) => {
         const expiresAt = new Date(item.expiresOn);
-        const diffDays = Math.ceil((expiresAt.getTime() - now.getTime()) / DAY_MS);
+        const time = expiresAt.getTime();
+        const diffDays = Number.isNaN(time) ? 0 : Math.ceil((time - now.getTime()) / DAY_MS);
         return { ...item, urgency: diffDays };
       })
       .sort((a, b) => a.urgency - b.urgency);
@@ -247,34 +375,80 @@ class PantryStore {
         ingredientsUsed: [item.name],
         servings: 1,
         cleanupLevel: 'minimal',
-        reason: `Uses ${item.name}, which expires in ${item.urgency} day(s).`
+        reason: Number.isNaN(item.urgency)
+          ? `Uses ${item.name}, which has an unknown expiration.`
+          : `Uses ${item.name}, which expires in ${item.urgency} day(s).`
       };
     });
 
     return { recommendations };
   }
 
-  getSyncSnapshot() {
+  getSyncSnapshot(requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 1);
     return {
       version: this.version,
-      pantry: this.items,
-      groceryList: this.groceryList,
-      notifications: this.notifications
+      pantry: visibleItems.map((i) => ({ ...i })),
+      groceryList: this.groceryList.map((i) => ({ ...i })),
+      notifications: this.notifications.map((i) => ({ ...i }))
     };
   }
 
-  bumpVersion() {
-    this.version += 1;
+  getUserAllergies(username) {
+    if (!username) return [];
+    const userStr = Array.isArray(username) ? String(username[0]) : String(username);
+    if (this.storage && typeof this.storage.getUserAllergies === 'function') {
+      return this.storage.getUserAllergies(userStr);
+    }
+    const userSet = this.userAllergies.get(userStr);
+    return userSet ? Array.from(userSet) : [];
   }
 
-  generateAIRecipe(customItems = null) {
-    const items = customItems || this.items.map((i) => i.name);
-    return aiRecipeGen.generate(items, { sync: true });
+  addUserAllergy(username, allergy) {
+    if (!username) return false;
+    const helper = new AllergyHelper();
+    if (!helper.add(allergy)) {
+      return false;
+    }
+    const normalized = allergy.trim().toLowerCase();
+    if (!this.userAllergies.has(username)) {
+      this.userAllergies.set(username, new Set());
+    }
+    this.userAllergies.get(username).add(normalized);
+    if (this.storage && typeof this.storage.saveUserAllergy === 'function') {
+      this.storage.saveUserAllergy(username, normalized);
+    }
+    this.bumpVersion();
+    return true;
   }
 
-  async generateAIRecipeAsync(customItems = null) {
-    const items = customItems || this.items.map((i) => i.name);
-    return aiRecipeGen.generateAsync(items);
+  removeUserAllergy(username, allergy) {
+    if (!username || !allergy) return false;
+    const normalized = String(allergy).trim().toLowerCase();
+    if (this.userAllergies.has(username)) {
+      this.userAllergies.get(username).delete(normalized);
+    }
+    if (this.storage && typeof this.storage.deleteUserAllergy === 'function') {
+      this.storage.deleteUserAllergy(username, normalized);
+    }
+    this.bumpVersion();
+    return true;
+  }
+
+  generateAIRecipe(customItems = null, options = {}) {
+    const requester = 'requester' in options ? options.requester : this.currentUser;
+    const visibleItems = this._getVisibleItems(requester, 'requester' in options);
+    const items = customItems || visibleItems.map((i) => i.name);
+    const allergies = options.allergies || (options.username ? this.getUserAllergies(options.username) : (options.user ? this.getUserAllergies(options.user) : []));
+    return aiRecipeGen.generate(items, { ...options, allergies, sync: true });
+  }
+
+  async generateAIRecipeAsync(customItems = null, options = {}) {
+    const requester = 'requester' in options ? options.requester : this.currentUser;
+    const visibleItems = this._getVisibleItems(requester, 'requester' in options);
+    const items = customItems || visibleItems.map((i) => i.name);
+    const allergies = options.allergies || (options.username ? this.getUserAllergies(options.username) : (options.user ? this.getUserAllergies(options.user) : []));
+    return aiRecipeGen.generateAsync(items, { ...options, allergies });
   }
 }
 

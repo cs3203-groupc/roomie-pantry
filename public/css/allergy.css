@@ -1,0 +1,142 @@
+/* Allergy Card & Controls */
+.allergy-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.quick-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.preset-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-right: 0.2rem;
+}
+
+.preset-btn {
+  background: var(--bg);
+  border: 1px solid var(--card-border);
+  color: var(--text);
+  padding: 0.28rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.preset-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-hover);
+}
+
+.allergy-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.allergy-form input {
+  flex: 1;
+}
+
+.allergy-chips-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 44px;
+  align-items: center;
+  padding: 0.65rem;
+  background: var(--bg);
+  border: 1px dashed #d6c3a8;
+  border-radius: var(--radius-md);
+}
+
+.allergy-empty-hint {
+  padding: 0.25rem 0.5rem;
+}
+
+.allergy-chip {
+  background: var(--danger-soft);
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 0.28rem 0.7rem;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  animation: chipIn 0.2s ease-out;
+}
+
+.allergy-chip-remove {
+  background: transparent;
+  border: none;
+  color: #dc2626;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  transition: background 0.15s;
+}
+
+.allergy-chip-remove:hover {
+  background: rgba(220, 38, 38, 0.15);
+  color: #991b1b;
+}
+
+/* Allergy Shield in AIRecipeGen Card */
+.allergy-shield-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 9999px;
+  background: var(--warning-soft);
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-weight: 600;
+}
+
+.allergy-shield-active {
+  background: var(--primary-soft);
+  border-color: #bbf7d0;
+  color: #276749;
+}
+
+.allergy-checked-badge {
+  background: var(--primary-soft);
+  color: #276749;
+  border: 1px solid #bbf7d0;
+  padding: 0.22rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

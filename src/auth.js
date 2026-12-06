@@ -1,8 +1,17 @@
 
 const crypto = require('node:crypto');
 
+// In-memory active session store: token -> { username, expiresAt }
+const activeSessions = new Map();
+
 const users = {
-  student1: 'password123'
+  student1: 'password123',
+  student2: 'password456'
+};
+
+const userProfiles = {
+  student1: { name: 'student1' },
+  student2: { name: 'student2' }
 };
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -79,6 +88,120 @@ function deleteSession(sessionId) {
   if (typeof sessionId === 'string' && sessionId) {
     sessions.delete(sessionId);
   }
+  if (!Object.prototype.hasOwnProperty.call(users, username)) {
+    return false;
+  }
+
+  const expectedPassword = users[username];
+  const bufExpected = Buffer.from(expectedPassword);
+  const bufActual = Buffer.from(password);
+  if (bufExpected.length !== bufActual.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(bufExpected, bufActual);
+}
+
+function createSession(username) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const session = {
+    username,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000 // 24 hours
+  };
+  activeSessions.set(token, session);
+  return token;
+}
+
+function getSession(token) {
+  if (!token || typeof token !== 'string') return null;
+  const session = activeSessions.get(token);
+  if (!session) return null;
+  if (Date.now() > session.expiresAt) {
+    activeSessions.delete(token);
+    return null;
+  }
+  return session;
+}
+
+function revokeSession(token) {
+  activeSessions.delete(token);
+}
+
+function getUserProfile(username) {
+  if (!username || typeof username !== 'string') return null;
+  if (!Object.prototype.hasOwnProperty.call(users, username)) {
+    return null;
+  }
+  const profile = Object.prototype.hasOwnProperty.call(userProfiles, username)
+    ? userProfiles[username]
+    : null;
+  return {
+    username,
+    name: profile && profile.name ? profile.name : username
+  };
+}
+
+function validateDisplayName(name) {
+  if (typeof name !== 'string') {
+    return { valid: false, error: 'Name must be a string' };
+  }
+  const trimmed = name.trim();
+  if (!trimmed) {
+    return { valid: false, error: 'Name cannot be empty' };
+  }
+  if (trimmed.length > 50) {
+    return { valid: false, error: 'Name must not exceed 50 characters' };
+  }
+  if (/[<>]/.test(trimmed)) {
+    return { valid: false, error: 'Name contains invalid characters' };
+  }
+  return { valid: true, value: trimmed };
+}
+
+function updateUserName(username, newName) {
+  if (!username || typeof username !== 'string' || !Object.prototype.hasOwnProperty.call(users, username)) {
+    return { success: false, status: 404, error: 'User not found' };
+  }
+  const check = validateDisplayName(newName);
+  if (!check.valid) {
+    return { success: false, status: 400, error: check.error };
+  }
+  userProfiles[username] = {
+    ...(Object.prototype.hasOwnProperty.call(userProfiles, username) ? userProfiles[username] : {}),
+    name: check.value
+  };
+  return {
+    success: true,
+    user: getUserProfile(username)
+  };
+}
+
+function validateNewPassword(newPassword) {
+  if (typeof newPassword !== 'string') {
+    return { valid: false, error: 'New password must be a string' };
+  }
+  if (newPassword.length < 6 || newPassword.length > 128 || !newPassword.trim()) {
+    return { valid: false, error: 'New password must be between 6 and 128 characters' };
+  }
+  return { valid: true };
+}
+
+function updateUserPassword(username, currentPassword, newPassword) {
+  if (!username || typeof username !== 'string' || !Object.prototype.hasOwnProperty.call(users, username)) {
+    return { success: false, status: 404, error: 'User not found' };
+  }
+  if (!currentPassword || typeof currentPassword !== 'string') {
+    return { success: false, status: 400, error: 'Current password is required' };
+  }
+  if (!loginUser(username, currentPassword)) {
+    return { success: false, status: 401, error: 'Current password is incorrect' };
+  }
+  const check = validateNewPassword(newPassword);
+  if (!check.valid) {
+    return { success: false, status: 400, error: check.error };
+  }
+  users[username] = newPassword;
+  return { success: true };
 }
 
 module.exports = {
@@ -89,4 +212,17 @@ module.exports = {
   deleteSession,
   users
 };
+  createSession,
+  getSession,
+  revokeSession,
+  getUserProfile,
+  validateDisplayName,
+  validateNewPassword,
+  updateUserName,
+  updateUserPassword,
+  activeSessions,
+  users,
+  userProfiles
+};
+
 

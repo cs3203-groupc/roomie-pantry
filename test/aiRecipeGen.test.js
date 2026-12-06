@@ -132,9 +132,11 @@ test('AIRecipeGen: generate strictly using pantry items', async () => {
 
 test('AIRecipeGen: Gemini Studio / AI model integration with custom client', async () => {
   // Test with injected Gemini Studio client
+  const seenModels = [];
   const mockGeminiClient = {
     models: {
-      async generateContent({ contents }) {
+      async generateContent({ model, contents }) {
+        seenModels.push(model);
         if (contents.includes('strictly using only the following')) {
           return {
             text: JSON.stringify({
@@ -162,6 +164,7 @@ test('AIRecipeGen: Gemini Studio / AI model integration with custom client', asy
   const recipe = await genWithGemini.generate(['spinach', 'eggs', 'cheese']);
   assert.equal(recipe.title, 'Savory Spinach Frittata');
   assert.deepEqual(recipe.ingredients, ['spinach', 'eggs', 'cheese']);
+  assert.deepEqual(seenModels, ['gemini-4-hydrogen', 'gemini-4-hydrogen']);
 });
 
 test('AIRecipeGen: extracts JSON from markdown-wrapped AI responses and text with commentary', async () => {
