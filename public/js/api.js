@@ -2,6 +2,8 @@
  * RoomiePantry Centralized API Client
  */
 
+import { getCurrentUser, setCurrentUser } from './state.js';
+
 function getAuthToken() {
   try {
     return localStorage.getItem('rp_token');
@@ -34,11 +36,26 @@ async function request(url, options = {}) {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && token && data.error && data.error.includes('authentication session')) {
-      try {
-        localStorage.removeItem('rp_token');
-      } catch (_e) {}
-    }
+    if (
+  response.status === 401 &&
+  data.error &&
+  data.error.includes('authentication session') &&
+  (token || getCurrentUser()) &&
+  getAuthToken() === token
+) {
+  try {
+    localStorage.removeItem('rp_token');
+  } catch (_e) {}
+
+  setCurrentUser(null);
+
+  if (
+  typeof window !== 'undefined' &&
+  typeof window.dispatchEvent === 'function'
+) {
+  window.dispatchEvent(new Event('sessionExpired'));
+}
+}
     const error = new Error(data.error || `HTTP ${response.status}`);
     error.status = response.status;
     error.data = data;
