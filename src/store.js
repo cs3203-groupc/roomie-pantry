@@ -16,7 +16,7 @@ class PantryStore {
     this.groceryList = [];
     this.notifications = [];
     this.userAllergies = new Map();
-    this.currentUser = null;
+    this.currentUser = options.currentUser ?? null;
 
     if (options.persist || options.dbPath || options.storageType) {
       this.initPersistence(options);
@@ -89,12 +89,97 @@ class PantryStore {
     return item;
   }
 
-  listPantryItems() {
+  // CWE-639 fix: Authorization Bypass Through User-Controlled Key (IDOR) prevention.
+  // Validates item IDs and enforces ownership or shared-item permissions before
+  // allowing callers to view, query stock for, or delete pantry items by key.
+  _normalizeItemId(itemId) {
+    if (typeof itemId === 'number' && Number.isInteger(itemId) && itemId > 0) {
+      return itemId;
+    }
+    return null;
+  }
+
+  _isAuthorizedForItem(item, requester) {
+    if (!item) {
+      return false;
+    }
+    if (item.isShared) {
+      return true;
+    }
+    return typeof requester === 'string' && requester.trim() !== '' && item.owner === requester;
+  }
+
+  _assertAuthorizedForItem(item, requester) {
+    if (!this._isAuthorizedForItem(item, requester)) {
+      const err = new Error('Forbidden: not authorized to access this pantry item');
+      err.code = 'ERR_UNAUTHORIZED';
+      err.statusCode = 403;
+      throw err;
+    }
+  }
+
+  _getVisibleItems(requester = this.currentUser, enforceScope = false) {
+    if (enforceScope || (requester !== null && requester !== undefined)) {
+      return this.items.filter((item) => this._isAuthorizedForItem(item, requester));
+    }
     return this.items;
   }
 
-  getPantryStock() {
-    return this.items.map((item) => {
+  listPantryItems(requester = this.currentUser) {
+    return this._getVisibleItems(requester, arguments.length >= 1);
+  }
+
+  getPantryItem(itemId, requester = this.currentUser) {
+    const validId = this._normalizeItemId(itemId);
+    if (validId === null) {
+      return null;
+    }
+    const item = this.items.find((entry) => entry.id === validId);
+    if (!item) {
+      return null;
+    }
+    this._assertAuthorizedForItem(item, requester);
+    return item;
+  }
+
+  pantryStock(requesterOrOptions) {
+    let requester = this.currentUser;
+    let hasExplicitRequester = this.currentUser !== null;
+    let itemId;
+
+    if (requesterOrOptions !== undefined) {
+      if (requesterOrOptions !== null && typeof requesterOrOptions === 'object' && !Array.isArray(requesterOrOptions)) {
+        if ('requester' in requesterOrOptions) {
+          requester = requesterOrOptions.requester;
+          hasExplicitRequester = true;
+        }
+        if ('itemId' in requesterOrOptions) {
+          itemId = requesterOrOptions.itemId;
+        }
+      } else {
+        requester = requesterOrOptions;
+        hasExplicitRequester = true;
+      }
+    }
+
+    let sourceItems;
+
+    if (itemId !== undefined) {
+      const validId = this._normalizeItemId(itemId);
+      if (validId === null) {
+        return [];
+      }
+      const targetItem = this.items.find((item) => item.id === validId);
+      if (!targetItem) {
+        return [];
+      }
+      this._assertAuthorizedForItem(targetItem, requester);
+      sourceItems = [targetItem];
+    } else {
+      sourceItems = this._getVisibleItems(requester, hasExplicitRequester);
+    }
+
+    return sourceItems.map((item) => {
       let status = 'in stock';
       if (item.quantity <= 0) {
         status = 'out of stock';
@@ -109,16 +194,25 @@ class PantryStore {
     });
   }
 
+  getPantryStock(requesterOrOptions) {
+    return this.pantryStock(requesterOrOptions);
+  }
+
   deletePantryItem(itemId, requester = null) {
-    const idx = this.items.findIndex((item) => item.id === itemId);
+    const validId = this._normalizeItemId(itemId);
+    if (validId === null) return false;
+    const idx = this.items.findIndex((item) => item.id === validId);
     if (idx === -1) return false;
     const item = this.items[idx];
-    if (requester && !item.isShared && item.owner && item.owner !== requester) {
-      return false;
+    const effectiveRequester = (requester !== null && requester !== undefined) ? requester : this.currentUser;
+    if ((arguments.length >= 2 && requester !== null) || effectiveRequester !== null) {
+      if (!this._isAuthorizedForItem(item, effectiveRequester)) {
+        return false;
+      }
     }
     this.items.splice(idx, 1);
     if (this.storage) {
-      this.storage.deletePantryItem(itemId);
+      this.storage.deletePantryItem(validId);
     }
     this.bumpVersion();
     return true;
@@ -209,8 +303,9 @@ class PantryStore {
     }
   }
 
-  getExpirationAlerts(now = new Date()) {
-    const alerts = this.items.map((item) => {
+  getExpirationAlerts(now = new Date(), requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
+    const alerts = visibleItems.map((item) => {
       const expiresAt = new Date(item.expiresOn);
       const time = expiresAt.getTime();
       const diffDays = Number.isNaN(time) ? NaN : Math.ceil((time - now.getTime()) / DAY_MS);
@@ -260,8 +355,9 @@ class PantryStore {
     return { summary, alerts, pushNotifications };
   }
 
-  getCookNowRecommendations(now = new Date()) {
-    const byUrgency = this.items
+  getCookNowRecommendations(now = new Date(), requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
+    const byUrgency = visibleItems
       .map((item) => {
         const expiresAt = new Date(item.expiresOn);
         const time = expiresAt.getTime();
@@ -288,10 +384,11 @@ class PantryStore {
     return { recommendations };
   }
 
-  getSyncSnapshot() {
+  getSyncSnapshot(requester = this.currentUser) {
+    const visibleItems = this._getVisibleItems(requester, arguments.length >= 1);
     return {
       version: this.version,
-      pantry: this.items.map((i) => ({ ...i })),
+      pantry: visibleItems.map((i) => ({ ...i })),
       groceryList: this.groceryList.map((i) => ({ ...i })),
       notifications: this.notifications.map((i) => ({ ...i }))
     };
@@ -339,13 +436,17 @@ class PantryStore {
   }
 
   generateAIRecipe(customItems = null, options = {}) {
-    const items = customItems || this.items.map((i) => i.name);
+    const requester = 'requester' in options ? options.requester : this.currentUser;
+    const visibleItems = this._getVisibleItems(requester, 'requester' in options);
+    const items = customItems || visibleItems.map((i) => i.name);
     const allergies = options.allergies || (options.username ? this.getUserAllergies(options.username) : (options.user ? this.getUserAllergies(options.user) : []));
     return aiRecipeGen.generate(items, { ...options, allergies, sync: true });
   }
 
   async generateAIRecipeAsync(customItems = null, options = {}) {
-    const items = customItems || this.items.map((i) => i.name);
+    const requester = 'requester' in options ? options.requester : this.currentUser;
+    const visibleItems = this._getVisibleItems(requester, 'requester' in options);
+    const items = customItems || visibleItems.map((i) => i.name);
     const allergies = options.allergies || (options.username ? this.getUserAllergies(options.username) : (options.user ? this.getUserAllergies(options.user) : []));
     return aiRecipeGen.generateAsync(items, { ...options, allergies });
   }
