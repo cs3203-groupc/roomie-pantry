@@ -3,6 +3,11 @@ const express = require('express');
 const { PantryStore } = require('./store');
 const {
   loginUser,
+  checkUserAccess,
+  createSession,
+  getSessionUser,
+  deleteSession
+} = require('./auth');
   createSession,
   getSession,
   getUserProfile,
@@ -15,9 +20,54 @@ const { pantryOwnerCheck } = require('./pantryOwner');
 const { AIRecipeGen, aiRecipeGen } = require('./aiRecipeGen');
 const AllergyHelper = require('../allergy_helper');
 
+const SESSION_COOKIE_NAME = 'sid';
+
 const app = express();
 const store = new PantryStore();
 
+app.use(express.json());
+
+function getSessionIdFromRequest(req) {
+  const cookieHeader = req.headers.cookie;
+  if (typeof cookieHeader !== 'string' || !cookieHeader) {
+    return null;
+  }
+
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const eqIndex = trimmed.indexOf('=');
+    if (eqIndex === -1) {
+      continue;
+    }
+
+    const name = trimmed.slice(0, eqIndex).trim();
+    if (name !== SESSION_COOKIE_NAME) {
+      continue;
+    }
+
+    const rawValue = trimmed.slice(eqIndex + 1).trim();
+    try {
+      return decodeURIComponent(rawValue);
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+function requireAuth(req, res, next) {
+  const sessionId = getSessionIdFromRequest(req);
+  const loggedInUser = getSessionUser(sessionId);
+
+  if (!loggedInUser) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  req.sessionUser = loggedInUser;
+  req.sessionId = sessionId;
+  return next();
+}
 app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -61,6 +111,12 @@ app.post('/login', (req, res) => {
     return res.status(401).json({ error: 'Invalid username or password' });
   }
 
+  const sessionId = createSession(username);
+  res.cookie(SESSION_COOKIE_NAME, sessionId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/'
+  });
   const token = createSession(username);
   const profile = getUserProfile(username);
 
@@ -238,6 +294,40 @@ app.delete('/user/allergies/:allergy', (req, res) => {
     username,
     allergy: allergy.trim().toLowerCase()
   });
+});
+
+app.post('/logout', (req, res) => {
+  const sessionId = getSessionIdFromRequest(req);
+  if (sessionId) {
+    deleteSession(sessionId);
+  }
+  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  return res.status(200).json({ message: 'Logout successful' });
+});
+
+app.get('/users/:username', requireAuth, (req, res) => {
+  const requestedUser = req.params.username;
+  if (!checkUserAccess(req.sessionUser, requestedUser)) {
+    return res.status(403).json({ error: 'Forbidden: access denied' });
+  }
+
+  return res.status(200).json({
+    user: {
+      username: req.sessionUser
+    }
+  });
+});
+
+app.get('/users/:username/pantry', requireAuth, (req, res) => {
+  const requestedUser = req.params.username;
+  if (!checkUserAccess(req.sessionUser, requestedUser)) {
+    return res.status(403).json({ error: 'Forbidden: access denied' });
+  }
+
+  const items = store.listPantryItems().filter(
+    (item) => item.isShared || item.owner === requestedUser
+  );
+  return res.status(200).json({ items });
 });
 
 app.post('/pantry/items', (req, res) => {
