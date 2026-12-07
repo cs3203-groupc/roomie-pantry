@@ -1,3 +1,4 @@
+// Dependencies and time conversion constants
 const { aiRecipeGen } = require('./aiRecipeGen');
 const { createStorage } = require('./db');
 const AllergyHelper = require('../allergy_helper');
@@ -5,6 +6,7 @@ const AllergyHelper = require('../allergy_helper');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 class PantryStore {
+  // Store initialization and persistence setup
   constructor(options = {}) {
     this.options = options;
     this.storage = null;
@@ -55,6 +57,7 @@ class PantryStore {
     }
   }
 
+  // Pantry item creation and notification logging
   addPantryItem({ name, owner = null, quantity = 1, expiresOn, isShared = true }) {
     const finalQuantity = (quantity === null || quantity === undefined) ? 1 : Number(quantity);
     const item = {
@@ -125,6 +128,7 @@ class PantryStore {
     return this.items;
   }
 
+  // Pantry inventory queries, stock status (`pantryStock`), and deletion
   listPantryItems(requester = this.currentUser) {
     return this._getVisibleItems(requester, arguments.length >= 1);
   }
@@ -218,6 +222,7 @@ class PantryStore {
     return true;
   }
 
+  // Shared grocery list CRUD operations
   addGroceryItem({ name, requestedBy = null, quantity = 1 }) {
     const finalQuantity = (quantity === null || quantity === undefined) ? 1 : Number(quantity);
     const item = {
@@ -282,6 +287,7 @@ class PantryStore {
     return true;
   }
 
+  // Store state versioning and reset helpers
   bumpVersion() {
     this.version += 1;
     if (this.storage) {
@@ -303,6 +309,7 @@ class PantryStore {
     }
   }
 
+  // Expiration alerts and color-coded dashboard summaries
   getExpirationAlerts(now = new Date(), requester = this.currentUser) {
     const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
     const alerts = visibleItems.map((item) => {
@@ -355,6 +362,7 @@ class PantryStore {
     return { summary, alerts, pushNotifications };
   }
 
+  // Cook-now meal recommendations prioritized by expiration urgency
   getCookNowRecommendations(now = new Date(), requester = this.currentUser) {
     const visibleItems = this._getVisibleItems(requester, arguments.length >= 2);
     const byUrgency = visibleItems
@@ -384,6 +392,7 @@ class PantryStore {
     return { recommendations };
   }
 
+  // Live client sync snapshot
   getSyncSnapshot(requester = this.currentUser) {
     const visibleItems = this._getVisibleItems(requester, arguments.length >= 1);
     return {
@@ -394,6 +403,7 @@ class PantryStore {
     };
   }
 
+  // User allergy profile management
   getUserAllergies(username) {
     if (!username) return [];
     const userStr = Array.isArray(username) ? String(username[0]) : String(username);
@@ -435,6 +445,7 @@ class PantryStore {
     return true;
   }
 
+  // Allergy-aware AI recipe generation
   generateAIRecipe(customItems = null, options = {}) {
     const requester = 'requester' in options ? options.requester : this.currentUser;
     const visibleItems = this._getVisibleItems(requester, 'requester' in options);

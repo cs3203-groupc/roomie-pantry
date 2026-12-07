@@ -5,11 +5,9 @@ const {
   loginUser,
   checkUserAccess,
   createSession,
-  getSessionUser,
-  deleteSession
-} = require('./auth');
-  createSession,
   getSession,
+  getSessionUser,
+  deleteSession,
   getUserProfile,
   validateDisplayName,
   validateNewPassword,
@@ -112,13 +110,22 @@ app.post('/login', (req, res) => {
   }
 
   const sessionId = createSession(username);
-  res.cookie(SESSION_COOKIE_NAME, sessionId, {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: '/'
-  });
-  const token = createSession(username);
-  const profile = getUserProfile(username);
+res.cookie(SESSION_COOKIE_NAME, sessionId, {
+  httpOnly: true,
+  sameSite: 'lax',
+  path: '/'
+});
+
+const profile = getUserProfile(username);
+
+return res.status(200).json({
+  message: 'Login successful',
+  token: sessionId,
+  user: {
+    username,
+    name: profile ? profile.name : username
+  }
+});
 
   return res.status(200).json({
     message: 'Login successful',
