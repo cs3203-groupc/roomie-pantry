@@ -23,8 +23,6 @@ const SESSION_COOKIE_NAME = 'sid';
 const app = express();
 const store = new PantryStore();
 
-app.use(express.json());
-
 function getSessionIdFromRequest(req) {
   const cookieHeader = req.headers.cookie;
   if (typeof cookieHeader !== 'string' || !cookieHeader) {
@@ -55,17 +53,35 @@ function getSessionIdFromRequest(req) {
 }
 
 function requireAuth(req, res, next) {
-  const sessionId = getSessionIdFromRequest(req);
+  const authHeader = req.headers.authorization;
+  let sessionId;
+
+  if (authHeader !== undefined) {
+    if (!authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({
+        error: 'Authentication required'
+      });
+    }
+
+    sessionId = authHeader.slice(7).trim();
+  } else {
+    sessionId = getSessionIdFromRequest(req);
+  }
+
   const loggedInUser = getSessionUser(sessionId);
 
   if (!loggedInUser) {
-    return res.status(401).json({ error: 'Authentication required' });
+    return res.status(401).json({
+      error: 'Authentication required'
+    });
   }
 
   req.sessionUser = loggedInUser;
   req.sessionId = sessionId;
+
   return next();
 }
+
 app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '../public')));
 
@@ -97,45 +113,46 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });
 });
 
+
 app.post('/login', (req, res) => {
   const { username, password } = req.body || {};
 
-  if (!username || !password || typeof username !== 'string' || typeof password !== 'string') {
-    return res.status(400).json({ error: 'username and password are required' });
+  if (!username || !password ||
+      typeof username !== 'string' ||
+      typeof password !== 'string') {
+    return res.status(400).json({
+      error: 'username and password are required'
+    });
   }
 
   const isValid = loginUser(username, password);
+
   if (!isValid) {
-    return res.status(401).json({ error: 'Invalid username or password' });
+    return res.status(401).json({
+      error: 'Invalid username or password'
+    });
   }
 
   const sessionId = createSession(username);
-res.cookie(SESSION_COOKIE_NAME, sessionId, {
-  httpOnly: true,
-  sameSite: 'lax',
-  path: '/'
-});
 
-const profile = getUserProfile(username);
+  res.cookie(SESSION_COOKIE_NAME, sessionId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/'
+  });
 
-return res.status(200).json({
-  message: 'Login successful',
-  token: sessionId,
-  user: {
-    username,
-    name: profile ? profile.name : username
-  }
-});
+  const profile = getUserProfile(username);
 
   return res.status(200).json({
     message: 'Login successful',
-    token,
+    token: sessionId,
     user: {
       username,
       name: profile ? profile.name : username
     }
   });
 });
+
 
 app.get('/user/settings', (req, res) => {
   const requester = resolveRequester(req);
@@ -304,12 +321,28 @@ app.delete('/user/allergies/:allergy', (req, res) => {
 });
 
 app.post('/logout', (req, res) => {
-  const sessionId = getSessionIdFromRequest(req);
-  if (sessionId) {
-    deleteSession(sessionId);
+  const authHeader = req.headers.authorization || '';
+  const cookieSessionId = getSessionIdFromRequest(req);
+
+  const bearerSessionId = authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : null;
+
+  if (cookieSessionId) {
+    deleteSession(cookieSessionId);
   }
-  res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
-  return res.status(200).json({ message: 'Logout successful' });
+
+  if (bearerSessionId) {
+    deleteSession(bearerSessionId);
+  }
+
+  res.clearCookie(SESSION_COOKIE_NAME, {
+    path: '/'
+  });
+
+  return res.status(200).json({
+    message: 'Logout successful'
+  });
 });
 
 app.get('/users/:username', requireAuth, (req, res) => {
