@@ -15,7 +15,7 @@ const userProfiles = {
 };
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const sessions = new Map();
+
 
 function loginUser(username, password) {
   if (!username || !password ||
@@ -24,8 +24,19 @@ function loginUser(username, password) {
     return false;
   }
 
-  return Object.prototype.hasOwnProperty.call(users, username)
-    && users[username] === password;
+  if (!Object.prototype.hasOwnProperty.call(users, username)) {
+    return false;
+  }
+
+  const expectedPassword = users[username];
+  const bufExpected = Buffer.from(expectedPassword);
+  const bufActual = Buffer.from(password);
+
+  if (bufExpected.length !== bufActual.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(bufExpected, bufActual);
 }
 
 // CWE-284: Improper Access Control Mitigation
@@ -101,31 +112,66 @@ function deleteSession(sessionId) {
   return crypto.timingSafeEqual(bufExpected, bufActual);
 }
 
+
 function createSession(username) {
+  if (
+    typeof username !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(users, username)
+  ) {
+    return null;
+  }
+
   const token = crypto.randomBytes(32).toString('hex');
+
   const session = {
     username,
     createdAt: Date.now(),
-    expiresAt: Date.now() + 24 * 60 * 60 * 1000 // 24 hours
+    expiresAt: Date.now() + SESSION_TTL_MS
   };
+
   activeSessions.set(token, session);
   return token;
 }
 
 function getSession(token) {
-  if (!token || typeof token !== 'string') return null;
+  if (!token || typeof token !== 'string') {
+    return null;
+  }
+
   const session = activeSessions.get(token);
-  if (!session) return null;
-  if (Date.now() > session.expiresAt) {
+
+  if (!session) {
+    return null;
+  }
+
+  if (Date.now() >= session.expiresAt) {
     activeSessions.delete(token);
     return null;
   }
+
+  if (!Object.prototype.hasOwnProperty.call(users, session.username)) {
+    activeSessions.delete(token);
+    return null;
+  }
+
   return session;
 }
 
-function revokeSession(token) {
-  activeSessions.delete(token);
+function getSessionUser(sessionId) {
+  const session = getSession(sessionId);
+  return session ? session.username : null;
 }
+
+function deleteSession(sessionId) {
+  if (typeof sessionId === 'string' && sessionId) {
+    activeSessions.delete(sessionId);
+  }
+}
+
+function revokeSession(token) {
+  deleteSession(token);
+}
+
 
 function getUserProfile(username) {
   if (!username || typeof username !== 'string') return null;
@@ -208,12 +254,9 @@ module.exports = {
   loginUser,
   checkUserAccess,
   createSession,
+  getSession,
   getSessionUser,
   deleteSession,
-  users
-};
-  createSession,
-  getSession,
   revokeSession,
   getUserProfile,
   validateDisplayName,
@@ -224,5 +267,3 @@ module.exports = {
   users,
   userProfiles
 };
-
-
