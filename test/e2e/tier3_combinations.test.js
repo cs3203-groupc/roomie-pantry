@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 
 const { app, getOffsetDateString, resetStore } = require('./helpers');
+const { authenticatedRequest } = require('../helpers/authRequest');
 
 describe('Tier 3: Pairwise Combinations (10 Cross-Feature Interaction Tests)', () => {
   beforeEach(() => {
@@ -43,7 +44,7 @@ describe('Tier 3: Pairwise Combinations (10 Cross-Feature Interaction Tests)', (
     assert.equal(item.owner, 'student1');
 
     // 4. Delete item and confirm removal
-    await request(app).delete(`/pantry/items/${item.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${item.id}`).expect(200);
     const afterDel = await request(app).get('/pantry/items').expect(200);
     assert.equal(afterDel.body.items.some((i) => i.id === item.id), false);
   });
@@ -252,7 +253,7 @@ describe('Tier 3: Pairwise Combinations (10 Cross-Feature Interaction Tests)', (
     assert.equal(initialRecs[0].itemName, 'Fresh Salmon');
 
     // Delete urgent1
-    await request(app).delete(`/pantry/items/${urgent1.id}`).expect(200);
+    await authenticatedRequest(app).delete(`/pantry/items/${urgent1.id}`).expect(200);
 
     const updatedRecs = (await request(app).get('/cook-now').expect(200)).body.recommendations;
     assert.equal(updatedRecs.some((r) => r.itemName === 'Fresh Salmon'), false);

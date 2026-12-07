@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 
 const { app, getOffsetDateString, resetStore } = require('./helpers');
+const { authenticatedRequest } = require('../helpers/authRequest');
 
 describe('Tier 2: Boundary & Corner Cases (40 Tests Across 7 Domains)', () => {
   beforeEach(() => {
@@ -441,8 +442,8 @@ describe('Tier 2: Boundary & Corner Cases (40 Tests Across 7 Domains)', () => {
     test('T2.38: Re-deleting already deleted pantry item returns 404', async () => {
       const item = (await request(app).post('/pantry/items').send({ name: 'One-off', expiresOn: getOffsetDateString(5) })).body;
 
-      await request(app).delete(`/pantry/items/${item.id}`).expect(200);
-      await request(app).delete(`/pantry/items/${item.id}`).expect(404);
+      await authenticatedRequest(app).delete(`/pantry/items/${item.id}`).expect(200);
+      await authenticatedRequest(app).delete(`/pantry/items/${item.id}`).expect(404);
     });
 
     test('T2.39: Updating non-existent grocery item returns 404', async () => {
