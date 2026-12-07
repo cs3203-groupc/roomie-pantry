@@ -5,11 +5,9 @@ const {
   loginUser,
   checkUserAccess,
   createSession,
-  getSessionUser,
-  deleteSession
-} = require('./auth');
-  createSession,
   getSession,
+  getSessionUser,
+  deleteSession,
   getUserProfile,
   validateDisplayName,
   validateNewPassword,
