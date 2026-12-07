@@ -1,9 +1,10 @@
 // Dependencies and time conversion constants
+// connecting to outside features
 const { aiRecipeGen } = require('./aiRecipeGen');
 const { createStorage } = require('./db');
 const AllergyHelper = require('../allergy_helper');
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000; //expiration calculations constant
 
 class PantryStore {
   // Store initialization and persistence setup
@@ -95,6 +96,8 @@ class PantryStore {
   // CWE-639 fix: Authorization Bypass Through User-Controlled Key (IDOR) prevention.
   // Validates item IDs and enforces ownership or shared-item permissions before
   // allowing callers to view, query stock for, or delete pantry items by key.
+ 
+  //validates positive id integer
   _normalizeItemId(itemId) {
     if (typeof itemId === 'number' && Number.isInteger(itemId) && itemId > 0) {
       return itemId;
@@ -102,6 +105,7 @@ class PantryStore {
     return null;
   }
 
+  //checks that item is theirs or shared
   _isAuthorizedForItem(item, requester) {
     if (!item) {
       return false;
@@ -112,6 +116,7 @@ class PantryStore {
     return typeof requester === 'string' && requester.trim() !== '' && item.owner === requester;
   }
 
+  //throws errors if the item is not within their use
   _assertAuthorizedForItem(item, requester) {
     if (!this._isAuthorizedForItem(item, requester)) {
       const err = new Error('Forbidden: not authorized to access this pantry item');
@@ -121,6 +126,7 @@ class PantryStore {
     }
   }
 
+  //filter the items to fit within the user's pantry items
   _getVisibleItems(requester = this.currentUser, enforceScope = false) {
     if (enforceScope || (requester !== null && requester !== undefined)) {
       return this.items.filter((item) => this._isAuthorizedForItem(item, requester));
@@ -129,10 +135,13 @@ class PantryStore {
   }
 
   // Pantry inventory queries, stock status (`pantryStock`), and deletion
+
+  //gives the list of items in the pantry that are within the requester's permissions
   listPantryItems(requester = this.currentUser) {
     return this._getVisibleItems(requester, arguments.length >= 1);
   }
 
+  //gets singular pantry item that is requested
   getPantryItem(itemId, requester = this.currentUser) {
     const validId = this._normalizeItemId(itemId);
     if (validId === null) {
@@ -146,6 +155,7 @@ class PantryStore {
     return item;
   }
 
+  //tells whether the items are "in stock" "out of stock" or "low stock"
   pantryStock(requesterOrOptions) {
     let requester = this.currentUser;
     let hasExplicitRequester = this.currentUser !== null;
@@ -202,6 +212,7 @@ class PantryStore {
     return this.pantryStock(requesterOrOptions);
   }
 
+  //deletes a pantry item using the item id
   deletePantryItem(itemId, requester = null) {
     const validId = this._normalizeItemId(itemId);
     if (validId === null) return false;
@@ -223,6 +234,8 @@ class PantryStore {
   }
 
   // Shared grocery list CRUD operations
+
+  //add items to pantry
   addGroceryItem({ name, requestedBy = null, quantity = 1 }) {
     const finalQuantity = (quantity === null || quantity === undefined) ? 1 : Number(quantity);
     const item = {
@@ -256,10 +269,12 @@ class PantryStore {
     return item;
   }
 
+  //share everything in the list
   listGroceryItems() {
     return this.groceryList;
   }
 
+  //update the checked and timestamp of the item
   markGroceryItem(itemId, checked) {
     const item = this.groceryList.find((entry) => entry.id === itemId);
     if (!item) {
@@ -276,6 +291,7 @@ class PantryStore {
     return item;
   }
 
+  //delete an item using id
   deleteGroceryItem(itemId) {
     const idx = this.groceryList.findIndex((item) => item.id === itemId);
     if (idx === -1) return false;
@@ -295,6 +311,7 @@ class PantryStore {
     }
   }
 
+  //reset the entire pantry
   clear() {
     this.items = [];
     this.groceryList = [];
