@@ -208,21 +208,17 @@ module.exports = {
   loginUser,
   checkUserAccess,
   createSession,
+  getSession,
   getSessionUser,
   deleteSession,
-  users
-};
-  createSession,
-  getSession,
   revokeSession,
   getUserProfile,
   validateDisplayName,
   validateNewPassword,
   updateUserName,
   updateUserPassword,
-  activeSessions,
   users,
   userProfiles
 };
-
+  
 
