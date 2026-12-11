@@ -1,4 +1,4 @@
-
+//Initialization and data structures
 const crypto = require('node:crypto');
 
 // In-memory active session store: token -> { username, expiresAt }
@@ -16,7 +16,7 @@ const userProfiles = {
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-
+//User login and credential validation
 function loginUser(username, password) {
   if (!username || !password ||
       typeof username !== 'string' ||
@@ -112,7 +112,7 @@ function deleteSession(sessionId) {
   return crypto.timingSafeEqual(bufExpected, bufActual);
 }
 
-
+//Session creation, verification, and termination
 function createSession(username) {
   if (
     typeof username !== 'string' ||
@@ -172,7 +172,7 @@ function revokeSession(token) {
   deleteSession(token);
 }
 
-
+//User profile and display name management
 function getUserProfile(username) {
   if (!username || typeof username !== 'string') return null;
   if (!Object.prototype.hasOwnProperty.call(users, username)) {
@@ -221,7 +221,7 @@ function updateUserName(username, newName) {
     user: getUserProfile(username)
   };
 }
-
+//Password validation and modification
 function validateNewPassword(newPassword) {
   if (typeof newPassword !== 'string') {
     return { valid: false, error: 'New password must be a string' };
@@ -250,6 +250,8 @@ function updateUserPassword(username, currentPassword, newPassword) {
   return { success: true };
 }
 
+//makes the authentication functions and data structures 
+//available to other JavaScript files.
 module.exports = {
   loginUser,
   checkUserAccess,
