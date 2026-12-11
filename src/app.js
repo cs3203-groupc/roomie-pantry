@@ -420,31 +420,41 @@ app.get('/pantry/items', (_req, res) => {
 });
 
 app.delete('/pantry/items/:id', (req, res) => {
-  // Verify the requester's authenticated session
+
+  // CWE-284: Improper Access Control
+  // Extract the Bearer token from the authorization header.
   const authHeader = req.headers.authorization || '';
 
   const token = authHeader.startsWith('Bearer ')
     ? authHeader.slice(7)
     : null;
 
+  // CWE-639: Prevent identity spoofing by retrieving
+  // the requester's identity from a verified server-side session.
   const session = token ? getSession(token) : null;
 
+  // Authentication: Reject missing, invalid or expired sessions.
+  // Fail closed before performing any pantry operations.
   if (!session || !session.username) {
     return res.status(401).json({
       error: 'Unauthorized: Valid authentication session required'
     });
   }
 
+  // CWE-20: Improper Input Validation
+  // Convert the user-controlled resource ID into a number.
   const id = Number(req.params.id);
 
-  // Validate the pantry item ID
+  // CWE-20: Range and type validation
+  // Reject non-integer, zero, negative and non-numeric IDs.
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({
       error: 'Valid ID required'
     });
   }
 
-  // Check whether the item exists
+  // Resource existence verification:
+  // Ensure the requested pantry item actually exists.
   const targetItem = store.listPantryItems().find(
     item => item.id === id
   );
@@ -455,14 +465,19 @@ app.delete('/pantry/items/:id', (req, res) => {
     });
   }
 
-  // Verify pantry ownership
+  // CWE-639: Authorization Bypass Through User-Controlled Key
+  // CWE-863: Incorrect Authorization
+  // Enforce resource-level authorization using the verified
+  // session identity and the item's ownership attributes.
+  // Prevent IDOR and horizontal privilege escalation.
   if (!pantryOwnerCheck(session.username, id, store)) {
     return res.status(403).json({
       error: 'Forbidden: You cannot delete another roommate’s private pantry item'
     });
   }
 
-  // Delete only after authorization succeeds
+  // Execute deletion only after authentication, input validation,
+  // resource verification and authorization have succeeded.
   const deleted = store.deletePantryItem(id);
 
   if (!deleted) {
@@ -471,6 +486,7 @@ app.delete('/pantry/items/:id', (req, res) => {
     });
   }
 
+  // Return a successful response for an authorized deletion.
   return res.json({ success: true, id });
 });
 

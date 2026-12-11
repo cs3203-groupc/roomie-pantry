@@ -18,6 +18,8 @@ async function request(url, options = {}) {
     ...(options.headers || {})
   };
 
+  // Authentication: Attach the session token to API requests
+// so the backend can verify the requester's identity.
   const token = getAuthToken();
   if (token && !headers.Authorization) {
     headers.Authorization = `Bearer ${token}`;

@@ -121,6 +121,8 @@ function createSession(username) {
     return null;
   }
 
+  // Generate a cryptographically secure, unpredictable
+// session token to identify authenticated users.
   const token = crypto.randomBytes(32).toString('hex');
 
   const session = {
@@ -133,17 +135,21 @@ function createSession(username) {
   return token;
 }
 
+// CWE-20: Validate the session token before processing it.
 function getSession(token) {
   if (!token || typeof token !== 'string') {
     return null;
   }
 
+  // CWE-284: Retrieve authenticated identity from server-side
+// session storage rather than trusting client-supplied usernames.
   const session = activeSessions.get(token);
 
   if (!session) {
     return null;
   }
 
+  // CWE-284: Reject expired sessions to prevent unauthorized access.
   if (Date.now() >= session.expiresAt) {
     activeSessions.delete(token);
     return null;
