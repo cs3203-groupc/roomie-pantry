@@ -1,51 +1,36 @@
 
 class AllergyHelper {
-    static ALLERGY_REGEX = /^[A-Za-z][A-Za-z -]{1,49}$/;
-
     constructor() {
+        // Initialize an empty Set to store allergies.
+        // A Set prevents duplicate allergy entries.
         this.allergies = new Set();
     }
 
     add(item) {
+        // CWE-20: Improper Input Validation
+        // Check that the input is a string before processing it.
+        // This prevents invalid data types from being added.
         if (typeof item !== "string") {
             return false;
         }
 
+        // Remove unnecessary whitespace from the beginning and end.
         const cleaned = item.trim();
 
-        if (cleaned.length < 2 || cleaned.length > 50) {
+        // Validate that the allergy name contains at least 2 characters.
+        // This prevents empty or meaningless entries.
+        if (cleaned.length < 2) {
             return false;
         }
 
-        if (!AllergyHelper.ALLERGY_REGEX.test(cleaned)) {
-            return false;
-        }
+        // Add the validated allergy to the Set.
+        // Duplicate entries are automatically prevented.
+        this.allergies.add(cleaned);
 
-        this.allergies.add(cleaned.toLowerCase());
+        // Return true to indicate the allergy was successfully added.
         return true;
-    }
-
-    remove(item) {
-        if (typeof item !== "string") {
-            return false;
-        }
-        return this.allergies.delete(item.trim().toLowerCase());
-    }
-
-    has(item) {
-        if (typeof item !== "string") {
-            return false;
-        }
-        return this.allergies.has(item.trim().toLowerCase());
-    }
-
-    getAll() {
-        return Array.from(this.allergies);
-    }
-
-    clear() {
-        this.allergies.clear();
     }
 }
 
+// Export the class so it can be imported and used in other files.
 module.exports = AllergyHelper;
